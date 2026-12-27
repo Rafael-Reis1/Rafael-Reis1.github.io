@@ -7,6 +7,16 @@ import assert from 'node:assert/strict';
 import { FinanceManager } from '../js/store/financeManager.js';
 import { StatsView } from '../js/ui/statsView.js';
 import { toDateString } from '../js/utils/helpers.js';
+import {
+    buildPersonalCsv,
+    buildSharedSpaceCsv,
+    computeCashFlowForecast,
+    computePortfolioSummary,
+    evaluateCategoryBudgets,
+    evaluateFinancialHealth,
+    summarizeSavingsGoals,
+    summarizeSharedSpace
+} from '../js/domain/planningDomain.js';
 
 let passed = 0;
 let failed = 0;
@@ -355,6 +365,91 @@ await test('StatsView usa a meta do manager e cai no padrão 80 sem dados', () =
 
     assert.equal(view.getBudgetTargetPct(), 65);
     assert.equal(Object.create(StatsView.prototype).getBudgetTargetPct(), 80);
+});
+
+await test('computePortfolioSummary calcula contas, faturas de cartão e patrimônio', () => {
+    const accounts = [
+        { id: 'bank1', name: 'Conta Nu', type: 'checking', initialBalance: 1000, includeInTotalBalance: true },
+        { id: 'card1', name: 'Cartão Nu', type: 'credit_card', creditLimit: 5000, closingDay: 12, dueDay: 19 }
+    ];
+    const investments = [{ id: 'inv1', name: 'CDB', investedAmount: 2000, currentAmount: 2250 }];
+    const txs = [
+        { id: 't1', accountId: 'bank1', type: 'income', amount: 500, isPaid: true, date: '2026-12-05' },
+        { id: 't2', accountId: 'card1', type: 'expense', amount: 300, isPaid: false, date: '2026-12-10', billingMonth: '2026-12' },
+        { id: 't3', accountId: 'card1', type: 'expense', amount: 400, isPaid: false, date: '2026-12-20', billingMonth: '2027-01' }
+    ];
+    const summary = computePortfolioSummary(accounts, investments, txs, new Date(2026, 11, 10));
+    assert.equal(summary.bankCashBalance, 1500);
+    assert.equal(summary.totalOpenInvoices, 300);
+    assert.equal(summary.totalCreditUsed, 700);
+    assert.equal(summary.netWorth, 3750);
+    assert.equal(summary.totalInvestmentReturn, 250);
+});
+
+await test('computeCashFlowForecast projeta 6 meses sem duplicar fixas já lançadas', () => {
+    const subs = [
+        { id: 's_sal', name: 'Salário', amount: 4000, day: 5, type: 'income', active: true },
+        { id: 's_alug', name: 'Aluguel', amount: 1500, day: 10, type: 'expense', active: true }
+    ];
+    const txs = [
+        { id: 't1', description: 'Aluguel', amount: 1500, date: '2027-01-10', type: 'expense', subscriptionId: 's_alug' },
+        { id: 't2', description: 'TV (2/4)', amount: 500, date: '2027-01-15', type: 'expense' }
+    ];
+    const forecast = computeCashFlowForecast(txs, subs, '2026-12', 6);
+    assert.equal(forecast.months.length, 6);
+    assert.equal(forecast.months[0].totalCommitted, 2000);
+    assert.equal(forecast.months[0].projectedFree, 2000);
+    assert.equal(forecast.months[1].totalCommitted, 1500);
+});
+
+await test('evaluateCategoryBudgets e summarizeSavingsGoals calculam status corretamente', () => {
+    const txs = [
+        { id: '1', category: 'alimentacao', type: 'expense', amount: 850, date: '2026-12-08' },
+        { id: '2', category: 'lazer', type: 'expense', amount: 250, date: '2026-12-09' }
+    ];
+    const budgets = evaluateCategoryBudgets(txs, { alimentacao: 800, lazer: 300 }, '2026-12');
+    assert.equal(budgets[0].categoryKey, 'alimentacao');
+    assert.equal(budgets[0].status, 'exceeded');
+    assert.equal(budgets[1].status, 'warning');
+
+    const goals = summarizeSavingsGoals([
+        { id: 'g1', name: 'Viagem', targetAmount: 6000, currentAmount: 1500, targetDate: '2027-06-27' }
+    ], new Date(2026, 11, 27));
+    assert.equal(goals[0].progressPct, 25);
+    assert.equal(goals[0].remainingAmount, 4500);
+    assert.ok(goals[0].recommendedMonthlyDeposit > 600);
+});
+
+await test('summarizeSharedSpace e CSVs geram rateio mínimo e formato PT-BR', () => {
+    const space = {
+        id: 'sp1',
+        name: 'Churrasco',
+        type: 'pool_event',
+        memberUids: ['u1', 'u2'],
+        members: {
+            u1: { uid: 'u1', displayName: 'Rafael' },
+            u2: { uid: 'u2', displayName: 'Ana' }
+        }
+    };
+    const entries = [
+        { id: 'e1', kind: 'expense', description: 'Carne', amount: 200, date: '2026-12-20', paidByUid: 'u1', paidByName: 'Rafael', participantUids: ['u1', 'u2'] },
+        { id: 'e2', kind: 'contribution', description: 'Caixa', amount: 300, date: '2026-12-19', paidByUid: 'u1', paidByName: 'Rafael' }
+    ];
+    const summary = summarizeSharedSpace(space, entries, 'u1');
+    assert.equal(summary.totalContributions, 300);
+    assert.equal(summary.totalExpenses, 200);
+    assert.equal(summary.poolBalance, 100);
+    assert.equal(summary.settlements.length, 1);
+    assert.equal(summary.settlements[0].from.uid, 'u2');
+    assert.equal(summary.settlements[0].to.uid, 'u1');
+
+    const health = evaluateFinancialHealth([], [], [], 80, '2026-12');
+    assert.ok(health.score >= 0 && health.score <= 100);
+
+    const personalCsv = buildPersonalCsv([{ date: '2026-12-20', description: 'Café', type: 'expense', category: 'alimentacao', amount: 15.5, isPaid: true }]);
+    assert.ok(personalCsv.includes('Café') && personalCsv.includes('-15,50'));
+    const groupCsv = buildSharedSpaceCsv(space, entries, summary);
+    assert.ok(groupCsv.includes('Churrasco') && groupCsv.includes('Quem Paga'));
 });
 
 console.log(`\n${failed === 0 ? '\u2705' : '\u274C'} ${passed} passaram, ${failed} falharam\n`);

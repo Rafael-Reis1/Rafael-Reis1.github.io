@@ -48,6 +48,13 @@
                     </svg>
                     <span>Instalar App</span>
                 </button>
+                <button id="btnOpenHub" class="btn btn-icon" title="Saúde, Carteira, Metas & Grupos">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                        <path d="M16 12h.01"></path>
+                        <path d="M2 10h20"></path>
+                    </svg>
+                </button>
                 <button id="btnOpenStats" class="btn btn-icon" title="Estatísticas & Análises">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <line x1="18" y1="20" x2="18" y2="10"></line>
@@ -127,6 +134,24 @@
                                 <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
                             </svg>
                             Receitas Fixas
+                        </button>
+                        <button id="btnHubMenu" class="dropdown-item">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                                <path d="M2 10h20"></path>
+                            </svg>
+                            Saúde, Carteira & Grupos
+                        </button>
+                        <button id="btnExportCsvMenu" class="dropdown-item">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="8" y1="13" x2="16" y2="13"></line>
+                                <line x1="8" y1="17" x2="16" y2="17"></line>
+                            </svg>
+                            Exportar Extrato (CSV)
                         </button>
                         <button id="btnStatsMenu" class="dropdown-item">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -269,6 +294,8 @@
                         </div>
                     </div>
                 </section>
+
+                <section id="hubOverviewStrip" class="hub-overview-strip" style="display: none;"></section>
 
                 <div class="content-grid">
                     <section class="card chart-section">
@@ -726,6 +753,24 @@
             </div>
             <div class="modal-body">
                 <div id="statsContent" class="stats-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="hubModal" class="modal">
+        <div class="modal-content hub-modal-content">
+            <div class="modal-header">
+                <h3>Saúde, Carteira & Grupos</h3>
+                <button class="modal-close" id="closeHubModal">&times;</button>
+            </div>
+            <div id="hubTabs" class="hub-tabs">
+                <button type="button" class="hub-tab-btn active" data-hub-tab="health">Saúde & Previsão</button>
+                <button type="button" class="hub-tab-btn" data-hub-tab="wallet">Contas & Cartões</button>
+                <button type="button" class="hub-tab-btn" data-hub-tab="goals">Metas & Investir</button>
+                <button type="button" class="hub-tab-btn" data-hub-tab="groups">Grupos</button>
+            </div>
+            <div class="modal-body">
+                <div id="hubContent"></div>
             </div>
         </div>
     </div>

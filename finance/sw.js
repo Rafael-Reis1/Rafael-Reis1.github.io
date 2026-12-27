@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finance-app-?v=1611261852';
+const CACHE_NAME = 'finance-app-v20261227';
 const urlsToCache = [
     '/finance/finance.html',
     '/finance/style.css?v=1611261852',
@@ -19,6 +19,7 @@ const urlsToCache = [
     '/finance/css/components/toast.css?v=1611261852',
     '/finance/css/components/flatpickr.css?v=1611261852',
     '/finance/css/components/stats.css?v=1611261852',
+    '/finance/css/components/hub.css?v=20261227',
     '/finance/css/utils/animations.css?v=1611261852',
     '/finance/css/utils/responsive.css?v=1611261852',
     '/finance/app.js?v=1611261852',
@@ -27,8 +28,10 @@ const urlsToCache = [
     '/finance/js/utils/helpers.js',
     '/finance/js/components/CustomSelect.js',
     '/finance/js/store/financeManager.js',
+    '/finance/js/domain/planningDomain.js',
     '/finance/js/ui/uiController.js',
     '/finance/js/ui/statsView.js',
+    '/finance/js/ui/hubView.js',
     '/finance/icon-192.png',
     '/finance/icon-512.png',
     '/finance/icon-maskable.png',

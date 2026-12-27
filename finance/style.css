@@ -27,6 +27,7 @@
 @import './css/components/toast.css?v=1611261852';
 @import './css/components/flatpickr.css?v=1611261852';
 @import './css/components/stats.css?v=1611261852';
+@import './css/components/hub.css?v=20261227';
 
 /* 5. Utilitários e Sobrescritas (Responsividade) */
 @import './css/utils/responsive.css?v=1611261852';

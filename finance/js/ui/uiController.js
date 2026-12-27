@@ -2,6 +2,13 @@ import { auth, googleProvider } from '../services/firebase.js';
 import { CATEGORIES, CATEGORY_NAMES, EXPENSE_COLORS, INCOME_COLORS } from '../utils/constants.js';
 import { escapeHtml as escapeHtmlValue, debounce, todayString, tomorrowString, parseDateOnly } from '../utils/helpers.js';
 import { StatsView } from './statsView.js';
+import { HubView } from './hubView.js';
+import {
+    buildPersonalCsv,
+    computePortfolioSummary,
+    evaluateFinancialHealth,
+    formatYm
+} from '../domain/planningDomain.js';
 
 const isIOSDevice = () => {
     const ua = navigator.userAgent || '';
@@ -182,6 +189,17 @@ export class UIController {
         this.btnStatsMenu = document.getElementById('btnStatsMenu');
         this.statsModal = document.getElementById('statsModal');
         this.statsView = new StatsView(this.fm);
+
+        this.btnOpenHub = document.getElementById('btnOpenHub');
+        this.btnHubMenu = document.getElementById('btnHubMenu');
+        this.btnExportCsvMenu = document.getElementById('btnExportCsvMenu');
+        this.hubOverviewStrip = document.getElementById('hubOverviewStrip');
+        this.hubModal = document.getElementById('hubModal');
+        this.hubView = new HubView(this.fm, (msg, type) => this.showToast(msg, type));
+        this.fm.onPortfolioUpdateCallback = () => {
+            this.renderHubOverviewStrip();
+            if (this.hubView.isOpen()) this.hubView.render();
+        };
     }
 
     handleAnonymousLogin() {
@@ -408,6 +426,36 @@ export class UIController {
             this.btnOpenStats.addEventListener('click', () => this.statsView.open());
         }
 
+        if (this.btnOpenHub) {
+            this.btnOpenHub.addEventListener('click', () => this.hubView.open('health'));
+        }
+
+        if (this.btnHubMenu) {
+            this.btnHubMenu.addEventListener('click', () => {
+                this.userDropdown.classList.remove('active');
+                this.hubView.open('wallet');
+            });
+        }
+
+        if (this.btnExportCsvMenu) {
+            this.btnExportCsvMenu.addEventListener('click', () => {
+                this.userDropdown.classList.remove('active');
+                const view = this.refreshView();
+                const accById = Object.fromEntries((this.fm.accounts || []).map(a => [a.id, a]));
+                const now = new Date();
+                const slug = formatYm(now.getFullYear(), now.getMonth() + 1);
+                this.hubView.downloadCsv(`finance_extrato_${slug}.csv`, buildPersonalCsv(view.visible, accById));
+            });
+        }
+
+        if (this.hubOverviewStrip) {
+            this.hubOverviewStrip.addEventListener('click', (e) => {
+                const card = e.target.closest('[data-open-hub-tab]');
+                if (!card) return;
+                this.hubView.open(card.dataset.openHubTab);
+            });
+        }
+
         if (this.btnStatsMenu) {
             this.btnStatsMenu.addEventListener('click', () => {
                 this.userDropdown.classList.remove('active');
@@ -462,7 +510,8 @@ export class UIController {
             this.subsModal,
             this.cancelSubModal,
             this.deleteSubModal,
-            this.statsModal
+            this.statsModal,
+            this.hubModal
         ];
 
         allModals.forEach(modal => {
@@ -663,6 +712,7 @@ export class UIController {
 
         this.renderActiveFilters();
         this.renderDashboard(view);
+        this.renderHubOverviewStrip();
 
         const typeFilter = this.currentFilters.type;
         if (!typeFilter || typeFilter === 'expense') {
@@ -692,6 +742,9 @@ export class UIController {
 
         if (this.statsModal && this.statsModal.classList.contains('active') && this.statsView) {
             this.statsView.render();
+        }
+        if (this.hubModal && this.hubModal.classList.contains('active') && this.hubView) {
+            this.hubView.render();
         }
     }
 
@@ -1159,6 +1212,67 @@ export class UIController {
         if (previousCategory && uniqueOptions.has(previousCategory)) {
             this.filterCategory.value = previousCategory;
         }
+    }
+
+    renderHubOverviewStrip() {
+        if (!this.hubOverviewStrip) return;
+        const hasAnyData = (this.fm.transactions?.length || 0) > 0 ||
+            (this.fm.accounts?.length || 0) > 0 ||
+            (this.fm.goals?.length || 0) > 0 ||
+            (this.fm.sharedSpaces?.length || 0) > 0;
+        if (!hasAnyData) {
+            this.hubOverviewStrip.style.display = 'none';
+            return;
+        }
+        const now = new Date();
+        const ym = formatYm(now.getFullYear(), now.getMonth() + 1);
+        const health = evaluateFinancialHealth(
+            this.fm.transactions,
+            this.fm.accounts,
+            this.fm.investments,
+            this.fm.getBudgetTargetPct(),
+            ym,
+            now
+        );
+        const portfolio = computePortfolioSummary(this.fm.accounts, this.fm.investments, this.fm.transactions, now);
+        const isPrivacy = document.body.classList.contains('privacy-active');
+        const fmt = (v) => isPrivacy ? 'R$ ••••' : this.hubView.brl(v);
+
+        this.hubOverviewStrip.style.display = 'grid';
+        this.hubOverviewStrip.innerHTML = `
+            <div class="hub-strip-card" data-open-hub-tab="health">
+                <div>
+                    <div class="hub-kpi-label">Saúde Financeira</div>
+                    <div class="hub-kpi-value">${isPrivacy ? '••' : health.score}/100 · ${escapeHtmlValue(health.band)}</div>
+                    <div class="hub-muted">Previsão 6m & Limites</div>
+                </div>
+                <span class="hub-badge ${health.score >= 65 ? 'positive' : 'warning'}">Abrir →</span>
+            </div>
+            <div class="hub-strip-card" data-open-hub-tab="wallet">
+                <div>
+                    <div class="hub-kpi-label">Contas & Cartões (${this.fm.accounts.length})</div>
+                    <div class="hub-kpi-value">${fmt(portfolio.netWorth)}</div>
+                    <div class="hub-muted">Faturas abertas: ${fmt(portfolio.totalOpenInvoices)}</div>
+                </div>
+                <span class="hub-badge">Carteira →</span>
+            </div>
+            <div class="hub-strip-card" data-open-hub-tab="goals">
+                <div>
+                    <div class="hub-kpi-label">Metas & Investimentos</div>
+                    <div class="hub-kpi-value">${this.fm.goals.length} meta(s) · ${this.fm.investments.length} ativo(s)</div>
+                    <div class="hub-muted">Investido: ${fmt(portfolio.totalInvestmentsCurrent)}</div>
+                </div>
+                <span class="hub-badge positive">Ver →</span>
+            </div>
+            <div class="hub-strip-card" data-open-hub-tab="groups">
+                <div>
+                    <div class="hub-kpi-label">Grupos Compartilhados</div>
+                    <div class="hub-kpi-value">${this.fm.sharedSpaces.length} grupo(s)</div>
+                    <div class="hub-muted">Contas conjuntas & Vaquinhas</div>
+                </div>
+                <span class="hub-badge">Abrir →</span>
+            </div>
+        `;
     }
 
     renderTransactionsList(view = null) {
@@ -2249,6 +2363,8 @@ export class UIController {
             }
         } else if (modal === this.statsModal && this.statsView) {
             this.statsView.close();
+        } else if (modal === this.hubModal && this.hubView) {
+            this.hubView.close();
         }
     }
 

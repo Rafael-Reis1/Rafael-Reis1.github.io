@@ -5,14 +5,26 @@ export class FinanceManager {
     constructor() {
         this.transactions = [];
         this.subscriptions = [];
+        this.accounts = [];
+        this.investments = [];
+        this.goals = [];
+        this.sharedSpaces = [];
+        this.sharedEntriesBySpaceId = {};
         this._hasPendingChanges = false;
         this.unsubscribeListener = null;
         this.unsubscribeSubsListener = null;
+        this.unsubscribeAccountsListener = null;
+        this.unsubscribeInvestmentsListener = null;
+        this.unsubscribeGoalsListener = null;
+        this.unsubscribeSettingsListener = null;
+        this.unsubscribeSharedSpacesListener = null;
+        this.sharedEntryUnsubscribers = new Map();
         this.onSubsUpdateCallback = null;
+        this.onPortfolioUpdateCallback = null;
         this.excludedCategories = new Set();
         this.excludedIncomeCategories = new Set();
         // `emailNotifications` é consumido pelas Cloud Functions de envio (fora deste repositório).
-        this.settings = { emailNotifications: true, budgetTargetPct: 80 };
+        this.settings = { emailNotifications: true, budgetTargetPct: 80, categoryBudgets: {} };
     }
 
     async fetchSettings(uid) {
@@ -33,6 +45,42 @@ export class FinanceManager {
 
     getSettings() {
         return this.settings;
+    }
+
+    getCategoryBudgets() {
+        return this.settings?.categoryBudgets && typeof this.settings.categoryBudgets === 'object'
+            ? this.settings.categoryBudgets
+            : {};
+    }
+
+    async setCategoryBudget(categoryKey, limitAmount) {
+        const cleanKey = String(categoryKey || '').trim();
+        if (!cleanKey) return;
+        const current = { ...this.getCategoryBudgets() };
+        const cleanVal = limitAmount != null ? Math.round(Number(limitAmount) * 100) / 100 : null;
+        if (!cleanVal || cleanVal <= 0) {
+            delete current[cleanKey];
+        } else {
+            current[cleanKey] = cleanVal;
+        }
+        this.settings = { ...this.settings, categoryBudgets: current };
+
+        if (this.currentUid() && db) {
+            const docRef = db.collection('finance_data').doc(this.currentUid());
+            if (!cleanVal || cleanVal <= 0) {
+                try {
+                    await docRef.update({
+                        [`settings.categoryBudgets.${cleanKey}`]: firebase.firestore.FieldValue.delete()
+                    });
+                } catch (e) {
+                    console.error('Erro ao remover limite por categoria:', e);
+                }
+            } else {
+                await docRef.set({
+                    settings: { categoryBudgets: { [cleanKey]: cleanVal } }
+                }, { merge: true });
+            }
+        }
     }
 
     getBudgetTargetPct() {
@@ -126,9 +174,68 @@ export class FinanceManager {
             }));
 
             if (this.onSubsUpdateCallback) this.onSubsUpdateCallback();
+            if (this.onPortfolioUpdateCallback) this.onPortfolioUpdateCallback();
         }, (error) => {
             console.error('Erro no Listener de Assinaturas:', error);
         });
+
+        const userDocRef = db.collection('finance_data').doc(user.uid);
+        this.unsubscribeSettingsListener = userDocRef.onSnapshot((doc) => {
+            if (doc.exists && doc.data()?.settings) {
+                this.settings = {
+                    emailNotifications: true,
+                    budgetTargetPct: 80,
+                    categoryBudgets: {},
+                    ...doc.data().settings
+                };
+                if (this.onPortfolioUpdateCallback) this.onPortfolioUpdateCallback();
+            }
+        }, () => {});
+
+        this.unsubscribeAccountsListener = userDocRef.collection('accounts').onSnapshot((snapshot) => {
+            this.accounts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            if (onUpdateCallback) onUpdateCallback();
+            if (this.onPortfolioUpdateCallback) this.onPortfolioUpdateCallback();
+        }, (error) => console.error('Erro no Listener de Contas:', error));
+
+        this.unsubscribeInvestmentsListener = userDocRef.collection('investments').onSnapshot((snapshot) => {
+            this.investments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            if (this.onPortfolioUpdateCallback) this.onPortfolioUpdateCallback();
+        }, (error) => console.error('Erro no Listener de Investimentos:', error));
+
+        this.unsubscribeGoalsListener = userDocRef.collection('goals').onSnapshot((snapshot) => {
+            this.goals = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            if (this.onPortfolioUpdateCallback) this.onPortfolioUpdateCallback();
+        }, (error) => console.error('Erro no Listener de Metas:', error));
+
+        this.unsubscribeSharedSpacesListener = db.collection('shared_spaces')
+            .where('memberUids', 'array-contains', user.uid)
+            .onSnapshot((snapshot) => {
+                const spaces = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                this.sharedSpaces = spaces;
+                const activeIds = new Set(spaces.map(s => s.id));
+
+                for (const [sid, unsub] of this.sharedEntryUnsubscribers.entries()) {
+                    if (!activeIds.has(sid)) {
+                        unsub();
+                        this.sharedEntryUnsubscribers.delete(sid);
+                        delete this.sharedEntriesBySpaceId[sid];
+                    }
+                }
+                spaces.forEach(sp => {
+                    if (!this.sharedEntryUnsubscribers.has(sp.id)) {
+                        const unsub = db.collection('shared_spaces').doc(sp.id).collection('entries')
+                            .onSnapshot((entrySnap) => {
+                                this.sharedEntriesBySpaceId[sp.id] = entrySnap.docs
+                                    .map(d => ({ id: d.id, ...d.data() }))
+                                    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+                                if (this.onPortfolioUpdateCallback) this.onPortfolioUpdateCallback();
+                            }, () => {});
+                        this.sharedEntryUnsubscribers.set(sp.id, unsub);
+                    }
+                });
+                if (this.onPortfolioUpdateCallback) this.onPortfolioUpdateCallback();
+            }, () => {});
     }
 
     stopListener() {
@@ -136,6 +243,28 @@ export class FinanceManager {
             this.unsubscribeListener();
             this.unsubscribeListener = null;
         }
+        if (this.unsubscribeAccountsListener) {
+            this.unsubscribeAccountsListener();
+            this.unsubscribeAccountsListener = null;
+        }
+        if (this.unsubscribeInvestmentsListener) {
+            this.unsubscribeInvestmentsListener();
+            this.unsubscribeInvestmentsListener = null;
+        }
+        if (this.unsubscribeGoalsListener) {
+            this.unsubscribeGoalsListener();
+            this.unsubscribeGoalsListener = null;
+        }
+        if (this.unsubscribeSettingsListener) {
+            this.unsubscribeSettingsListener();
+            this.unsubscribeSettingsListener = null;
+        }
+        if (this.unsubscribeSharedSpacesListener) {
+            this.unsubscribeSharedSpacesListener();
+            this.unsubscribeSharedSpacesListener = null;
+        }
+        for (const unsub of this.sharedEntryUnsubscribers.values()) unsub();
+        this.sharedEntryUnsubscribers.clear();
         this.stopSubscriptionsListener();
     }
 
@@ -161,7 +290,12 @@ export class FinanceManager {
     clear() {
         this.transactions = [];
         this.subscriptions = [];
-        this.settings = { emailNotifications: true, budgetTargetPct: 80 };
+        this.accounts = [];
+        this.investments = [];
+        this.goals = [];
+        this.sharedSpaces = [];
+        this.sharedEntriesBySpaceId = {};
+        this.settings = { emailNotifications: true, budgetTargetPct: 80, categoryBudgets: {} };
         this.hasPendingChanges = false;
     }
 
@@ -1317,6 +1451,221 @@ export class FinanceManager {
             console.error('Erro ao verificar assinaturas:', error);
             return 0;
         }
+    }
+
+    // --- Contas, Investimentos, Metas e Grupos Compartilhados (sincronizados com Android) ---
+
+    async saveAccount(data) {
+        const uid = this.currentUid();
+        const now = new Date().toISOString();
+        const item = {
+            id: data.id || this.generateId(),
+            name: String(data.name || '').trim(),
+            type: data.type || 'checking',
+            initialBalance: Math.round((Number(data.initialBalance) || 0) * 100) / 100,
+            includeInTotalBalance: data.includeInTotalBalance !== false,
+            creditLimit: data.creditLimit != null ? Math.round(Number(data.creditLimit) * 100) / 100 : null,
+            closingDay: data.closingDay || null,
+            dueDay: data.dueDay || null,
+            colorHex: data.colorHex || 0xFF5C8CE6,
+            archived: false,
+            createdAt: data.createdAt || now
+        };
+        if (uid && db) {
+            await db.collection('finance_data').doc(uid).collection('accounts').doc(item.id).set(item);
+        } else {
+            this.accounts = [...this.accounts.filter(a => a.id !== item.id), item];
+        }
+        return item;
+    }
+
+    async deleteAccount(id) {
+        const uid = this.currentUid();
+        if (uid && db) {
+            await db.collection('finance_data').doc(uid).collection('accounts').doc(id).delete();
+        } else {
+            this.accounts = this.accounts.filter(a => a.id !== id);
+        }
+    }
+
+    async saveInvestment(data) {
+        const uid = this.currentUid();
+        const now = new Date().toISOString();
+        const item = {
+            id: data.id || this.generateId(),
+            name: String(data.name || '').trim(),
+            category: data.category || 'cdb',
+            institution: String(data.institution || '').trim(),
+            investedAmount: Math.round((Number(data.investedAmount) || 0) * 100) / 100,
+            currentAmount: Math.round((Number(data.currentAmount) || 0) * 100) / 100,
+            goalAmount: data.goalAmount ? Math.round(Number(data.goalAmount) * 100) / 100 : null,
+            annualYieldPct: data.annualYieldPct || null,
+            colorHex: data.colorHex || 0xFF2FA877,
+            createdAt: data.createdAt || now,
+            updatedAt: now
+        };
+        if (uid && db) {
+            await db.collection('finance_data').doc(uid).collection('investments').doc(item.id).set(item);
+        } else {
+            this.investments = [...this.investments.filter(i => i.id !== item.id), item];
+        }
+        return item;
+    }
+
+    async deleteInvestment(id) {
+        const uid = this.currentUid();
+        if (uid && db) {
+            await db.collection('finance_data').doc(uid).collection('investments').doc(id).delete();
+        } else {
+            this.investments = this.investments.filter(i => i.id !== id);
+        }
+    }
+
+    async saveGoal(data) {
+        const uid = this.currentUid();
+        const now = new Date().toISOString();
+        const goal = {
+            id: data.id || this.generateId(),
+            name: String(data.name || '').trim(),
+            targetAmount: Math.round((Number(data.targetAmount) || 0) * 100) / 100,
+            currentAmount: Math.round((Number(data.currentAmount) || 0) * 100) / 100,
+            targetDate: data.targetDate || null,
+            iconKey: data.iconKey || 'savings',
+            colorHex: data.colorHex || 0xFF5C8CE6,
+            notes: String(data.notes || '').trim(),
+            createdAt: data.createdAt || now,
+            updatedAt: now
+        };
+        if (uid && db) {
+            await db.collection('finance_data').doc(uid).collection('goals').doc(goal.id).set(goal);
+        } else {
+            this.goals = [...this.goals.filter(g => g.id !== goal.id), goal];
+        }
+        return goal;
+    }
+
+    async deleteGoal(id) {
+        const uid = this.currentUid();
+        if (uid && db) {
+            await db.collection('finance_data').doc(uid).collection('goals').doc(id).delete();
+        } else {
+            this.goals = this.goals.filter(g => g.id !== id);
+        }
+    }
+
+    async adjustGoal(goalId, amount, isDeposit = true, linkedAccountId = null) {
+        const uid = this.currentUid();
+        const goal = this.goals.find(g => g.id === goalId);
+        if (!goal) return;
+        const clean = Math.round(Math.max(0, Number(amount) || 0) * 100) / 100;
+        if (clean <= 0) return;
+        const newCurrent = Math.max(0, Math.round((goal.currentAmount + (isDeposit ? clean : -clean)) * 100) / 100);
+        if (uid && db) {
+            const batch = db.batch();
+            batch.update(db.collection('finance_data').doc(uid).collection('goals').doc(goalId), {
+                currentAmount: newCurrent,
+                updatedAt: new Date().toISOString()
+            });
+            if (linkedAccountId) {
+                const acc = this.accounts.find(a => a.id === linkedAccountId);
+                if (acc) {
+                    const accDelta = isDeposit ? -clean : clean;
+                    batch.update(db.collection('finance_data').doc(uid).collection('accounts').doc(acc.id), {
+                        initialBalance: Math.round(((Number(acc.initialBalance) || 0) + accDelta) * 100) / 100
+                    });
+                }
+            }
+            await batch.commit();
+        } else {
+            goal.currentAmount = newCurrent;
+        }
+    }
+
+    async createSharedSpace({ name, type = 'joint_account', description = '', goalAmount = null }) {
+        const user = auth?.currentUser;
+        if (!user || !db) throw new Error('Faça login com o Google para criar um grupo.');
+        const now = new Date().toISOString();
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let inviteCode = '';
+        for (let i = 0; i < 6; i++) inviteCode += alphabet[Math.floor(Math.random() * alphabet.length)];
+
+        const space = {
+            id: this.generateId(),
+            name: String(name || '').trim(),
+            type,
+            description: String(description || '').trim(),
+            colorHex: 0xFF5C8CE6,
+            ownerUid: user.uid,
+            inviteCode,
+            memberUids: [user.uid],
+            members: {
+                [user.uid]: {
+                    uid: user.uid,
+                    displayName: user.displayName || user.email?.split('@')[0] || 'Você',
+                    email: user.email || '',
+                    photoUrl: user.photoURL || null,
+                    role: 'owner',
+                    joinedAt: now
+                }
+            },
+            goalAmount: goalAmount ? Math.round(Number(goalAmount) * 100) / 100 : null,
+            createdAt: now,
+            updatedAt: now
+        };
+        await db.collection('shared_spaces').doc(space.id).set(space);
+        return space;
+    }
+
+    async joinSharedSpaceByCode(rawCode) {
+        const user = auth?.currentUser;
+        if (!user || !db) throw new Error('Faça login com o Google para entrar em um grupo.');
+        const cleanCode = String(rawCode || '').trim().toUpperCase().replace(/^FIN[-\s]*/, '').replace(/[^A-Z0-9]/g, '');
+        if (cleanCode.length < 4) throw new Error('Informe um código válido (ex: FIN-A1B2C3).');
+        const snap = await db.collection('shared_spaces').where('inviteCode', '==', cleanCode).limit(1).get();
+        if (snap.empty) throw new Error('Nenhum grupo encontrado com este código.');
+        const doc = snap.docs[0];
+        const data = { id: doc.id, ...doc.data() };
+        const now = new Date().toISOString();
+        const memberObj = {
+            uid: user.uid,
+            displayName: user.displayName || user.email?.split('@')[0] || 'Membro',
+            email: user.email || '',
+            photoUrl: user.photoURL || null,
+            role: 'member',
+            joinedAt: now
+        };
+        await doc.ref.update({
+            memberUids: firebase.firestore.FieldValue.arrayUnion(user.uid),
+            [`members.${user.uid}`]: memberObj,
+            updatedAt: now
+        });
+        return data;
+    }
+
+    async saveSharedEntry(space, { kind = 'expense', description, amount, date }) {
+        const user = auth?.currentUser;
+        if (!user || !db || !space?.id) throw new Error('Faça login para lançar no grupo.');
+        const entry = {
+            id: this.generateId(),
+            spaceId: space.id,
+            description: String(description || '').trim(),
+            amount: Math.round((Number(amount) || 0) * 100) / 100,
+            date: date || todayString(),
+            kind,
+            category: 'outros',
+            paidByUid: user.uid,
+            paidByName: space.members?.[user.uid]?.displayName || user.displayName || 'Você',
+            participantUids: kind === 'expense' ? (space.memberUids || [user.uid]) : [],
+            createdByUid: user.uid,
+            createdAt: new Date().toISOString()
+        };
+        await db.collection('shared_spaces').doc(space.id).collection('entries').doc(entry.id).set(entry);
+        return entry;
+    }
+
+    async deleteSharedEntry(spaceId, entryId) {
+        if (!db || !spaceId || !entryId) return;
+        await db.collection('shared_spaces').doc(spaceId).collection('entries').doc(entryId).delete();
     }
 }
 

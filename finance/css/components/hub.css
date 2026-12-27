@@ -1,0 +1,262 @@
+/* Hub Modal: Saúde Financeira, Previsão 6m, Limites, Carteira, Metas e Grupos Compartilhados */
+
+.hub-modal-content {
+    max-width: 960px;
+    width: 95%;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.hub-modal-content .modal-body {
+    overflow-y: auto;
+    padding: 1.25rem 1.5rem 1.75rem;
+}
+
+.hub-tabs {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.75rem 1.5rem 0.25rem;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--glass-border);
+}
+
+.hub-tab-btn {
+    border: 1px solid var(--glass-border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.hub-tab-btn:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text-primary);
+}
+
+.hub-tab-btn.active {
+    background: var(--accent-gradient);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 600;
+}
+
+.hub-section {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.hub-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 0.9rem;
+}
+
+.hub-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.8rem;
+}
+
+.hub-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    padding: 1.05rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.hub-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.hub-card-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.hub-muted {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+.hub-kpi-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.hub-kpi-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.hub-kpi-value.positive { color: var(--income-color); }
+.hub-kpi-value.negative { color: var(--expense-color); }
+.hub-kpi-value.warning { color: #f59e0b; }
+
+.hub-score-row {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+}
+
+.hub-score-ring {
+    width: 82px;
+    height: 82px;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1.6rem;
+    border: 5px solid #60a5fa;
+    flex-shrink: 0;
+}
+
+.hub-score-ring.excellent { border-color: #22c55e; color: #4ade80; }
+.hub-score-ring.good { border-color: #60a5fa; color: #93c5fd; }
+.hub-score-ring.attention { border-color: #f59e0b; color: #fbbf24; }
+.hub-score-ring.critical { border-color: #ef4444; color: #f87171; }
+
+.hub-score-ring small {
+    font-size: 0.65rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.hub-progress-track {
+    width: 100%;
+    height: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.hub-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #60a5fa;
+    transition: width 0.25s ease;
+}
+
+.hub-progress-fill.ok { background: #22c55e; }
+.hub-progress-fill.warning { background: #f59e0b; }
+.hub-progress-fill.exceeded { background: #ef4444; }
+
+.hub-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.hub-row-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.75rem 0.9rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+}
+
+.hub-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-secondary);
+}
+
+.hub-badge.positive { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+.hub-badge.negative { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+.hub-badge.warning { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+
+.hub-inline-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.65rem;
+    padding: 0.9rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.hub-inline-form input,
+.hub-inline-form select {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--glass-border);
+    background: rgba(10, 12, 30, 0.75);
+    color: var(--text-primary);
+    font-size: 0.88rem;
+}
+
+.hub-actions-row {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.hub-btn-sm {
+    padding: 0.42rem 0.8rem;
+    font-size: 0.82rem;
+    border-radius: 999px;
+}
+
+.hub-overview-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1.25rem;
+}
+
+.hub-strip-card {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    padding: 0.95rem 1.15rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.hub-strip-card:hover {
+    background: var(--glass-bg-hover);
+    transform: translateY(-1px);
+}
+
+.hub-tx-account-tag {
+    display: inline-block;
+    margin-left: 0.4rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    background: rgba(96, 165, 250, 0.14);
+    color: #93c5fd;
+    vertical-align: middle;
+}
