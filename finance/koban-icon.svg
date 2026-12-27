@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <defs>
+    <radialGradient id="kobanBg" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#16324A"/>
+      <stop offset="55%" stop-color="#111E2A"/>
+      <stop offset="100%" stop-color="#0D1115"/>
+    </radialGradient>
+    <linearGradient id="kobanGold" x1="32" y1="22" x2="76" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F9DC9A"/>
+      <stop offset="50%" stop-color="#F0C16B"/>
+      <stop offset="100%" stop-color="#D49B42"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="26" fill="url(#kobanBg)"/>
+  <path fill="url(#kobanGold)" fill-rule="evenodd" d="M54,18 A25,25 0 0,1 79,43 L79,65 A25,25 0 0,1 29,65 L29,43 A25,25 0 0,1 54,18 Z M48.8,26.6 L59.2,26.6 A1.25,1.25 0 0,1 59.2,29.1 L48.8,29.1 A1.25,1.25 0 0,1 48.8,26.6 Z M48.8,78.9 L59.2,78.9 A1.25,1.25 0 0,1 59.2,81.4 L48.8,81.4 A1.25,1.25 0 0,1 48.8,78.9 Z M42.6,39.4 L49.0,39.4 L49.0,51.9 L60.6,39.4 L68.1,39.4 L55.6,52.9 L68.6,68.8 L60.9,68.8 L51.2,56.6 L49.0,58.9 L49.0,68.8 L42.6,68.8 Z"/>
+</svg>

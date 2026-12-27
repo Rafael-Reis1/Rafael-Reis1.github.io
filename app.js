@@ -342,11 +342,12 @@ function fetchAndDisplayRepos() {
             image: 'imgs/projetos/minha-biblioteca.svg'
         },
         {
-            name: 'Financeiro Pessoal',
-            description: 'Gerencie suas finanças com dashboard interativo, gráficos por categoria, filtros avançados e backup em JSON.',
+            name: 'Koban',
+            description: 'Controle financeiro pessoal com contas, cartões, metas, grupos compartilhados, nota financeira e sincronização em tempo real entre Web, Android e Wear OS.',
             html_url: '/finance/finance.html',
-            tech: 'Firebase · Chart.js',
-            accent: 'hsl(152, 68%, 58%)',
+            tech: 'Firebase · Material 3 · PWA',
+            keywords: 'koban financeiro financas pessoal gastos cartoes metas grupos orcamento',
+            accent: 'hsl(39, 82%, 68%)',
             featured: true,
             image: 'imgs/projetos/financeiro-pessoal.svg'
         },

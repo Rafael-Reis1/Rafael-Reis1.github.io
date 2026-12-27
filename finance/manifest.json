@@ -1,13 +1,13 @@
 {
-    "name": "Financeiro Pessoal",
-    "short_name": "Finanças",
-    "description": "Controle suas receitas e despesas",
+    "name": "Koban — Controle Financeiro",
+    "short_name": "Koban",
+    "description": "Contas, cartões, metas, grupos e análise financeira",
     "id": "/finance/",
     "start_url": "/finance/finance.html",
     "scope": "/finance/",
     "display": "standalone",
-    "background_color": "#06071A",
-    "theme_color": "#06071A",
+    "background_color": "#101417",
+    "theme_color": "#101417",
     "orientation": "any",
     "icons": [
         {

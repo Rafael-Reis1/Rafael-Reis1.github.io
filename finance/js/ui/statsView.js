@@ -1323,6 +1323,7 @@ export class StatsView {
         } = this.currentChartData || {};
 
         const ctx = canvas.getContext('2d');
+        const theme = this.getChartTheme();
         const allTransactions = allTx || this.fm.getAll();
 
         if (isMonthlyMode) {
@@ -1342,17 +1343,17 @@ export class StatsView {
 
                     // Destaque para o pico
                     if (maxSpikeDay && maxSpikeDay.dayNum === d) {
-                        backgroundColors.push('rgba(242, 81, 27, 0.95)');
-                        borderColors.push('#ffffff');
+                        backgroundColors.push(theme.expense);
+                        borderColors.push(theme.tooltipText);
                     } else if (val > dailyAverage * 1.2 && val > 0) {
-                        backgroundColors.push('rgba(242, 81, 27, 0.6)');
-                        borderColors.push('#f2511b');
+                        backgroundColors.push(theme.warning);
+                        borderColors.push(theme.warning);
                     } else if (val > 0) {
-                        backgroundColors.push('rgba(99, 102, 241, 0.6)');
-                        borderColors.push('#6366f1');
+                        backgroundColors.push(theme.primary);
+                        borderColors.push(theme.primary);
                     } else {
-                        backgroundColors.push('rgba(255, 255, 255, 0.05)');
-                        borderColors.push('rgba(255, 255, 255, 0.1)');
+                        backgroundColors.push(theme.emptyBar);
+                        borderColors.push(theme.emptyBorder);
                     }
                 }
 
@@ -1377,7 +1378,7 @@ export class StatsView {
                                 type: 'line',
                                 label: isFutureMonth ? 'Média Prevista' : 'Média Diária',
                                 data: averageLineData,
-                                borderColor: '#fbbf24',
+                                borderColor: theme.warning,
                                 borderWidth: 2,
                                 borderDash: [5, 5],
                                 pointRadius: 0,
@@ -1398,16 +1399,16 @@ export class StatsView {
                                 display: true,
                                 position: 'top',
                                 labels: {
-                                    color: 'rgba(255, 255, 255, 0.7)',
+                                    color: theme.legendText,
                                     font: { size: 11, family: 'Inter' }
                                 }
                             },
                             tooltip: {
-                                backgroundColor: '#18192d',
-                                titleColor: '#fff',
-                                bodyColor: '#fff',
-                                footerColor: '#a5b4fc',
-                                borderColor: 'rgba(255, 255, 255, 0.1)',
+                                backgroundColor: theme.tooltipBg,
+                                titleColor: theme.tooltipText,
+                                bodyColor: theme.tooltipText,
+                                footerColor: theme.tooltipAccent,
+                                borderColor: theme.tooltipBorder,
                                 borderWidth: 1,
                                 callbacks: {
                                     title: (items) => `Dia ${String(items[0].label).padStart(2, '0')}/${String(navMonth + 1).padStart(2, '0')}`,
@@ -1434,16 +1435,16 @@ export class StatsView {
                         },
                         scales: {
                             x: {
-                                grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                                grid: { color: theme.grid },
                                 ticks: {
-                                    color: 'rgba(255, 255, 255, 0.5)',
+                                    color: theme.tickText,
                                     font: { size: 10 }
                                 }
                             },
                             y: {
-                                grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                                grid: { color: theme.grid },
                                 ticks: {
-                                    color: 'rgba(255, 255, 255, 0.5)',
+                                    color: theme.tickText,
                                     font: { size: 10 },
                                     callback: (v) => 'R$ ' + v
                                 }
@@ -1467,7 +1468,30 @@ export class StatsView {
         }
     }
 
+    getChartTheme() {
+        const s = getComputedStyle(document.documentElement);
+        const v = (name, fallback) => (s.getPropertyValue(name) || '').trim() || fallback;
+        const isLight = document.documentElement.dataset.theme === 'light' ||
+            (!document.documentElement.dataset.theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+        return {
+            legendText: v('--text-secondary', isLight ? '#41474E' : '#C1C7CE'),
+            tickText: v('--text-muted', isLight ? '#5E656D' : '#8B9198'),
+            grid: isLight ? 'rgba(24, 28, 32, 0.08)' : 'rgba(255, 255, 255, 0.06)',
+            emptyBar: isLight ? 'rgba(24, 28, 32, 0.08)' : 'rgba(255, 255, 255, 0.05)',
+            emptyBorder: isLight ? 'rgba(24, 28, 32, 0.14)' : 'rgba(255, 255, 255, 0.10)',
+            tooltipBg: v('--surface-highest', isLight ? '#E0E5EB' : '#313539'),
+            tooltipText: v('--text-primary', isLight ? '#181C20' : '#E0E2E8'),
+            tooltipAccent: v('--primary', isLight ? '#1A6494' : '#93CCFF'),
+            tooltipBorder: v('--outline-subtle', isLight ? 'rgba(24, 28, 32, 0.12)' : 'rgba(224, 226, 232, 0.10)'),
+            primary: v('--primary', isLight ? '#1A6494' : '#93CCFF'),
+            income: v('--income-color', isLight ? '#1F7A4D' : '#78DC96'),
+            expense: v('--expense-color', isLight ? '#B3261E' : '#FFB4AB'),
+            warning: v('--warning-color', isLight ? '#B36800' : '#FFB951')
+        };
+    }
+
     renderMultiMonthChart(ctx, count, allTransactions, anchorYear, anchorMonth) {
+        const theme = this.getChartTheme();
         const now = new Date();
         const baseYear = anchorYear !== undefined ? anchorYear : now.getFullYear();
         const baseMonth = anchorMonth !== undefined ? anchorMonth : now.getMonth();
@@ -1509,18 +1533,18 @@ export class StatsView {
                     {
                         label: 'Receitas',
                         data: incomes,
-                        backgroundColor: 'rgba(34, 197, 94, 0.75)',
-                        borderColor: '#22c55e',
+                        backgroundColor: theme.income,
+                        borderColor: theme.income,
                         borderWidth: 1,
-                        borderRadius: 4
+                        borderRadius: 6
                     },
                     {
                         label: 'Despesas',
                         data: expenses,
-                        backgroundColor: 'rgba(242, 81, 27, 0.75)',
-                        borderColor: '#f2511b',
+                        backgroundColor: theme.expense,
+                        borderColor: theme.expense,
                         borderWidth: 1,
-                        borderRadius: 4
+                        borderRadius: 6
                     }
                 ]
             },
@@ -1544,39 +1568,39 @@ export class StatsView {
                         display: true,
                         position: 'top',
                         labels: {
-                            color: 'rgba(255, 255, 255, 0.7)',
+                            color: theme.legendText,
                             font: { size: 11, family: 'Inter' }
                         }
                     },
                     tooltip: {
-                        backgroundColor: '#18192d',
-                        titleColor: '#fff',
-                        bodyColor: '#fff',
-                        footerColor: '#a5b4fc',
-                        borderColor: 'rgba(255, 255, 255, 0.1)',
+                        backgroundColor: theme.tooltipBg,
+                        titleColor: theme.tooltipText,
+                        bodyColor: theme.tooltipText,
+                        footerColor: theme.tooltipAccent,
+                        borderColor: theme.tooltipBorder,
                         borderWidth: 1,
                         callbacks: {
                             label: (c) => `${c.dataset.label}: ${this.formatCurrency(c.raw)}`,
                             footer: (items) => {
                                 const idx = items[0].dataIndex;
                                 const diff = (incomes[idx] || 0) - (expenses[idx] || 0);
-                                return `Saldo Líquido: ${diff >= 0 ? '+' : ''}${this.formatCurrency(diff)}\n👆 Clique para abrir o mês`;
+                                return `Saldo Líquido: ${diff >= 0 ? '+' : ''}${this.formatCurrency(diff)}\nClique para abrir o mês`;
                             }
                         }
                     }
                 },
                 scales: {
                     x: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        grid: { color: theme.grid },
                         ticks: {
-                            color: 'rgba(255, 255, 255, 0.5)',
+                            color: theme.tickText,
                             font: { size: 11 }
                         }
                     },
                     y: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        grid: { color: theme.grid },
                         ticks: {
-                            color: 'rgba(255, 255, 255, 0.5)',
+                            color: theme.tickText,
                             font: { size: 10 },
                             callback: (v) => 'R$ ' + v
                         }
@@ -1587,6 +1611,7 @@ export class StatsView {
     }
 
     renderYearChart(ctx, year, allTransactions) {
+        const theme = this.getChartTheme();
         const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
         const incomes = [];
         const expenses = [];
@@ -1617,18 +1642,18 @@ export class StatsView {
                     {
                         label: 'Receitas',
                         data: incomes,
-                        backgroundColor: 'rgba(34, 197, 94, 0.75)',
-                        borderColor: '#22c55e',
+                        backgroundColor: theme.income,
+                        borderColor: theme.income,
                         borderWidth: 1,
-                        borderRadius: 4
+                        borderRadius: 6
                     },
                     {
                         label: 'Despesas',
                         data: expenses,
-                        backgroundColor: 'rgba(242, 81, 27, 0.75)',
-                        borderColor: '#f2511b',
+                        backgroundColor: theme.expense,
+                        borderColor: theme.expense,
                         borderWidth: 1,
-                        borderRadius: 4
+                        borderRadius: 6
                     }
                 ]
             },
@@ -1651,16 +1676,16 @@ export class StatsView {
                         display: true,
                         position: 'top',
                         labels: {
-                            color: 'rgba(255, 255, 255, 0.7)',
+                            color: theme.legendText,
                             font: { size: 11, family: 'Inter' }
                         }
                     },
                     tooltip: {
-                        backgroundColor: '#18192d',
-                        titleColor: '#fff',
-                        bodyColor: '#fff',
-                        footerColor: '#a5b4fc',
-                        borderColor: 'rgba(255, 255, 255, 0.1)',
+                        backgroundColor: theme.tooltipBg,
+                        titleColor: theme.tooltipText,
+                        bodyColor: theme.tooltipText,
+                        footerColor: theme.tooltipAccent,
+                        borderColor: theme.tooltipBorder,
                         borderWidth: 1,
                         callbacks: {
                             title: (items) => `${this.getMonthName(items[0].dataIndex)} de ${year}`,
@@ -1668,23 +1693,23 @@ export class StatsView {
                             footer: (items) => {
                                 const idx = items[0].dataIndex;
                                 const diff = (incomes[idx] || 0) - (expenses[idx] || 0);
-                                return `Saldo Líquido: ${diff >= 0 ? '+' : ''}${this.formatCurrency(diff)}\n👆 Clique para abrir o mês`;
+                                return `Saldo Líquido: ${diff >= 0 ? '+' : ''}${this.formatCurrency(diff)}\nClique para abrir o mês`;
                             }
                         }
                     }
                 },
                 scales: {
                     x: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        grid: { color: theme.grid },
                         ticks: {
-                            color: 'rgba(255, 255, 255, 0.5)',
+                            color: theme.tickText,
                             font: { size: 11 }
                         }
                     },
                     y: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        grid: { color: theme.grid },
                         ticks: {
-                            color: 'rgba(255, 255, 255, 0.5)',
+                            color: theme.tickText,
                             font: { size: 10 },
                             callback: (v) => 'R$ ' + v
                         }
@@ -1695,6 +1720,7 @@ export class StatsView {
     }
 
     renderAllPeriodChart(ctx, allTransactions) {
+        const theme = this.getChartTheme();
         const yearSet = new Set();
         allTransactions.forEach(t => {
             if (t.date && t.date.length >= 4) {
@@ -1741,18 +1767,18 @@ export class StatsView {
                     {
                         label: 'Receitas',
                         data: incomes,
-                        backgroundColor: 'rgba(34, 197, 94, 0.75)',
-                        borderColor: '#22c55e',
+                        backgroundColor: theme.income,
+                        borderColor: theme.income,
                         borderWidth: 1,
-                        borderRadius: 4
+                        borderRadius: 6
                     },
                     {
                         label: 'Despesas',
                         data: expenses,
-                        backgroundColor: 'rgba(242, 81, 27, 0.75)',
-                        borderColor: '#f2511b',
+                        backgroundColor: theme.expense,
+                        borderColor: theme.expense,
                         borderWidth: 1,
-                        borderRadius: 4
+                        borderRadius: 6
                     }
                 ]
             },
@@ -1764,15 +1790,15 @@ export class StatsView {
                         display: true,
                         position: 'top',
                         labels: {
-                            color: 'rgba(255, 255, 255, 0.7)',
+                            color: theme.legendText,
                             font: { size: 11, family: 'Inter' }
                         }
                     },
                     tooltip: {
-                        backgroundColor: '#18192d',
-                        titleColor: '#fff',
-                        bodyColor: '#fff',
-                        borderColor: 'rgba(255, 255, 255, 0.1)',
+                        backgroundColor: theme.tooltipBg,
+                        titleColor: theme.tooltipText,
+                        bodyColor: theme.tooltipText,
+                        borderColor: theme.tooltipBorder,
                         borderWidth: 1,
                         callbacks: {
                             title: (items) => `Ano de ${items[0].label}`,
@@ -1787,16 +1813,16 @@ export class StatsView {
                 },
                 scales: {
                     x: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        grid: { color: theme.grid },
                         ticks: {
-                            color: 'rgba(255, 255, 255, 0.5)',
+                            color: theme.tickText,
                             font: { size: 11 }
                         }
                     },
                     y: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        grid: { color: theme.grid },
                         ticks: {
-                            color: 'rgba(255, 255, 255, 0.5)',
+                            color: theme.tickText,
                             font: { size: 10 },
                             callback: (v) => 'R$ ' + v
                         }

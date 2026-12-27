@@ -1,0 +1,1376 @@
+/* ==========================================================================
+   Material 3 Expressive — Finance Web
+   Paleta tonal orgânica, navegação por abas de página inteira, listas conectadas
+   e suporte completo a Modo Claro, Modo Escuro e Sistema.
+   ========================================================================== */
+
+/* --- Header & Navegação Principal em Pílula --- */
+
+.header {
+    height: auto;
+    min-height: calc(64px + env(safe-area-inset-top, 0px));
+    padding: calc(env(safe-area-inset-top, 0px) + 0.65rem) 1.5rem 0.65rem;
+    background: var(--header-bg);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--outline-subtle);
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.header-left {
+    gap: 0.75rem;
+    flex-shrink: 0;
+}
+
+.brand-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.brand-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: transparent;
+    padding: 0;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.brand-badge img {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.header h1 {
+    font-family: var(--font-heading);
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    background: none;
+    -webkit-background-clip: unset;
+    -webkit-text-fill-color: var(--text-primary);
+    color: var(--text-primary);
+}
+
+.btn-back {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    background: var(--surface-high);
+    border: none;
+    color: var(--text-secondary);
+}
+
+.btn-back:hover {
+    background: var(--surface-highest);
+    color: var(--text-primary);
+    border-color: transparent;
+    transform: translateX(-1px);
+}
+
+.main-nav-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--surface);
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.main-nav-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.main-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5rem 1.05rem;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.main-nav-btn svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+}
+
+.main-nav-btn:hover {
+    background: var(--surface-high);
+    color: var(--text-primary);
+}
+
+.main-nav-btn.active {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    font-weight: 600;
+}
+
+.header-actions {
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+/* --- Botões Expressivos (Pílula / Tonal) --- */
+
+.btn {
+    height: 40px;
+    padding: 0 1.15rem;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    border: none;
+    box-shadow: none;
+    transition: background-color 0.18s ease, transform 0.15s ease, color 0.18s ease;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+    outline: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.btn-primary {
+    background: var(--primary);
+    color: var(--on-primary);
+    box-shadow: none;
+}
+
+.btn-primary:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: none;
+}
+
+.btn-secondary {
+    background: var(--surface-high);
+    border: none;
+    color: var(--text-primary);
+}
+
+.btn-secondary:hover {
+    background: var(--surface-highest);
+    border-color: transparent;
+}
+
+.btn-danger {
+    background: var(--error-container);
+    color: var(--on-error-container);
+}
+
+.btn-danger:hover {
+    filter: brightness(1.08);
+}
+
+.btn-icon {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 999px;
+    background: var(--surface-high);
+    border: none;
+    color: var(--text-secondary);
+}
+
+.btn-icon:hover {
+    background: var(--surface-highest);
+    color: var(--text-primary);
+    border-color: transparent;
+}
+
+.btn-icon.active {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border-color: transparent;
+}
+
+.btn-sm,
+.hub-btn-sm {
+    height: 34px;
+    padding: 0 0.9rem;
+    font-size: 0.82rem;
+    border-radius: 999px;
+}
+
+/* --- Avatar & Menu de Perfil + Seletor de Tema --- */
+
+.user-info {
+    width: 40px;
+    height: 40px;
+}
+
+.user-avatar {
+    width: 38px;
+    height: 38px;
+    border: 2px solid var(--primary-container);
+}
+
+.user-dropdown {
+    top: 50px;
+    width: 260px;
+    background-color: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 22px;
+    padding: 0.5rem;
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: none;
+}
+
+.dropdown-theme-section {
+    padding: 0.5rem 0.65rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.dropdown-theme-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+}
+
+.theme-pill-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--surface);
+}
+
+.theme-pill-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 0.36rem 0.4rem;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.theme-pill-btn:hover {
+    color: var(--text-primary);
+}
+
+.theme-pill-btn.active {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    font-weight: 600;
+}
+
+.dropdown-divider {
+    background: var(--outline-subtle);
+}
+
+.dropdown-item {
+    border-radius: 12px;
+    padding: 0.6rem 0.75rem;
+    font-weight: 500;
+}
+
+.dropdown-item:hover {
+    background: var(--surface-high);
+}
+
+.dropdown-item.danger {
+    color: var(--expense-color);
+}
+
+/* --- Containers & Páginas (Full-Page Tabs) --- */
+
+.app-body-wrapper {
+    height: calc(100dvh - var(--header-height));
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.main-content {
+    padding: 1.5rem 1.5rem 3rem;
+    max-width: 1180px;
+}
+
+.page-panel {
+    animation: expressiveFadeIn 0.2s ease-out;
+}
+
+.page-panel[hidden] {
+    display: none !important;
+}
+
+@keyframes expressiveFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* --- Superfícies & Cards Material 3 Expressive --- */
+
+.card {
+    background: var(--surface-low);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 1px solid var(--outline-subtle);
+    border-radius: 26px;
+    padding: 1.35rem;
+    box-shadow: none;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.card:hover {
+    border-color: var(--outline-subtle);
+}
+
+/* --- Dashboard: Hero de Saldo + Cápsulas KPI --- */
+
+.dashboard {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-bottom: 1.15rem;
+}
+
+.summary-card {
+    flex: 1 1 215px;
+    min-width: 0;
+    padding: 1.2rem 1.3rem;
+    border-radius: 26px;
+    align-items: center;
+    gap: 0.95rem;
+}
+
+.summary-card.balance {
+    flex: 1.35 1 260px;
+    background: var(--primary-container);
+    border-color: transparent;
+}
+
+.summary-card.balance .card-label {
+    color: var(--on-primary-container);
+    opacity: 0.82;
+    font-weight: 500;
+}
+
+.summary-card.balance .card-value {
+    color: var(--on-primary-container);
+    font-size: 1.85rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+}
+
+.summary-card.balance .card-icon {
+    background: rgba(255, 255, 255, 0.16);
+    color: var(--on-primary-container);
+}
+
+[data-theme="light"] .summary-card.balance .card-icon {
+    background: rgba(0, 30, 50, 0.10);
+}
+
+.card-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.income .card-icon {
+    background: var(--income-container);
+    color: var(--income-color);
+}
+
+.expense .card-icon {
+    background: var(--expense-container);
+    color: var(--expense-color);
+}
+
+.future .card-icon {
+    background: var(--warning-container);
+    color: var(--warning-color);
+}
+
+.future-income .card-icon {
+    background: var(--income-container);
+    color: var(--income-color);
+}
+
+.overdue .card-icon,
+.overdue-income .card-icon {
+    background: var(--expense-container);
+    color: var(--expense-color);
+}
+
+.card-label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.15rem;
+}
+
+.card-value {
+    font-family: var(--font-heading);
+    font-size: 1.4rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.future .card-value {
+    color: var(--warning-color);
+}
+
+.future-income .card-value {
+    color: var(--income-color);
+}
+
+.card.overdue .card-label,
+.card.overdue-income .card-label {
+    color: var(--expense-color);
+}
+
+.card.overdue .card-value,
+.card.overdue-income .card-value {
+    color: var(--expense-color);
+}
+
+/* --- Faixa de Atalhos Rápidos (Nota, Carteira, Metas, Grupos) --- */
+
+.hub-overview-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1.25rem;
+}
+
+.hub-strip-card {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 24px;
+    padding: 1.05rem 1.15rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    min-width: 0;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.hub-strip-card > div:first-child {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.hub-strip-card .hub-kpi-value {
+    font-size: 1.16rem;
+    line-height: 1.25;
+}
+
+.hub-strip-card:hover {
+    background: var(--surface-high);
+    transform: translateY(-1px);
+}
+
+/* --- Gráficos --- */
+
+.content-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.chart-section {
+    min-width: 0;
+    min-height: 290px;
+    overflow: hidden;
+}
+
+.chart-container {
+    width: 100%;
+    min-width: 0;
+}
+
+.chart-container canvas {
+    max-width: 100%;
+}
+
+/* --- Transações: Barra de Busca Pílula + Lista Conectada M3 Expressive --- */
+
+.transactions-section {
+    padding: 1.35rem;
+}
+
+.transactions-header-sticky {
+    background: var(--surface-low);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: 1px solid var(--outline-subtle);
+    margin: -1.35rem -1.35rem 0 -1.35rem;
+    padding: 1.25rem 1.35rem;
+    border-radius: 26px 26px 0 0;
+}
+
+.search-field-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 240px;
+    min-width: 240px;
+}
+
+.search-field-icon {
+    position: absolute;
+    left: 0.95rem;
+    color: var(--text-muted);
+    pointer-events: none;
+    display: flex;
+}
+
+.search-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 1rem 0 2.5rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: var(--surface-high);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+}
+
+.search-input:focus {
+    background: var(--surface-low);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-container);
+}
+
+.filter-chip {
+    background: var(--secondary-container);
+    border: none;
+    color: var(--on-secondary-container);
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 0.38rem 0.85rem;
+}
+
+.filter-chip:hover {
+    filter: brightness(0.96);
+}
+
+/* Lista conectada (Expressive Group Cards) */
+.transactions-list {
+    gap: 2px;
+    padding-top: 1rem;
+}
+
+.transaction-item {
+    border-radius: 8px;
+    background: var(--surface);
+    border: none;
+    border-left: none !important;
+    padding: 0.9rem 1.05rem;
+    gap: 0.75rem;
+}
+
+.transactions-list .transaction-item:first-child {
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+}
+
+.transactions-list .transaction-item:last-child {
+    border-bottom-left-radius: 20px;
+    border-bottom-right-radius: 20px;
+}
+
+.transaction-item:hover {
+    background: var(--surface-high);
+    border-color: transparent;
+}
+
+.transaction-item.income {
+    background: var(--surface);
+}
+
+.transaction-item.overdue {
+    background: var(--expense-container);
+}
+
+.transaction-item.due-today {
+    background: var(--warning-container);
+}
+
+.transaction-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    background: var(--surface-high);
+}
+
+.transaction-item.income .transaction-icon {
+    background: var(--income-container);
+}
+
+.transaction-item.expense .transaction-icon {
+    background: var(--surface-high);
+}
+
+.transaction-desc {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.transaction-meta {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.transaction-amount {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    font-size: 0.98rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.transaction-item.expense .transaction-amount {
+    color: var(--expense-neutral);
+}
+
+.transaction-item.overdue .transaction-amount {
+    color: var(--expense-color);
+}
+
+.transaction-item.income .transaction-amount {
+    color: var(--income-color);
+}
+
+.action-btn {
+    border-radius: 999px;
+    color: var(--text-secondary);
+}
+
+.action-btn:hover {
+    background: var(--surface-highest);
+    color: var(--text-primary);
+}
+
+.pagination-controls {
+    background: var(--surface-low);
+    backdrop-filter: none;
+    border-top: 1px solid var(--outline-subtle);
+    margin: 1rem -1.35rem -1.35rem -1.35rem;
+    padding: 0.85rem 1.35rem;
+}
+
+/* --- Hub em Página Inteira (Análise, Carteira, Metas, Grupos) --- */
+
+.hub-page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.25rem;
+}
+
+.hub-page-title {
+    font-family: var(--font-heading);
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.hub-page-subtitle {
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+    margin-top: 0.2rem;
+}
+
+.hub-section {
+    gap: 1.15rem;
+}
+
+.hub-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hub-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hub-card {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 26px;
+    padding: 1.35rem;
+    gap: 0.9rem;
+}
+
+.hub-card-title {
+    font-family: var(--font-heading);
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.hub-kpi-label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.hub-kpi-value {
+    font-family: var(--font-heading);
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.hub-kpi-value.warning {
+    color: var(--warning-color);
+}
+
+.hub-list {
+    gap: 2px;
+}
+
+.hub-row-item {
+    background: var(--surface);
+    border: none;
+    border-radius: 8px;
+    padding: 0.9rem 1rem;
+}
+
+.hub-list .hub-row-item:first-child {
+    border-top-left-radius: 18px;
+    border-top-right-radius: 18px;
+}
+
+.hub-list .hub-row-item:last-child {
+    border-bottom-left-radius: 18px;
+    border-bottom-right-radius: 18px;
+}
+
+.hub-grid-2 .hub-row-item,
+.hub-grid-3 .hub-row-item {
+    border-radius: 20px;
+}
+
+.hub-badge {
+    background: var(--surface-high);
+    color: var(--text-secondary);
+    padding: 0.28rem 0.72rem;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.hub-badge.positive {
+    background: var(--income-container);
+    color: var(--income-color);
+}
+
+.hub-badge.negative {
+    background: var(--expense-container);
+    color: var(--expense-color);
+}
+
+.hub-badge.warning {
+    background: var(--warning-container);
+    color: var(--warning-color);
+}
+
+.hub-progress-track {
+    height: 8px;
+    background: var(--surface-highest);
+}
+
+.hub-progress-fill {
+    background: var(--primary);
+}
+
+.hub-progress-fill.ok {
+    background: var(--income-color);
+}
+
+.hub-progress-fill.warning {
+    background: var(--warning-color);
+}
+
+.hub-progress-fill.exceeded {
+    background: var(--expense-color);
+}
+
+/* Arco circular 240° de Nota Financeira (igual ao Android e Relógio) */
+.hub-dial-wrap {
+    position: relative;
+    width: 148px;
+    height: 126px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.hub-dial-svg {
+    width: 148px;
+    height: 148px;
+    overflow: visible;
+}
+
+.hub-dial-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-top: 12px;
+    text-align: center;
+}
+
+.hub-dial-score {
+    font-family: var(--font-heading);
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+.hub-dial-band {
+    font-size: 0.76rem;
+    font-weight: 600;
+    margin-top: 4px;
+}
+
+.hub-inline-form {
+    background: var(--surface);
+    border: 1px dashed var(--outline-strong);
+    border-radius: 20px;
+    padding: 1rem;
+}
+
+.hub-inline-form input,
+.hub-inline-form select {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 14px;
+    color: var(--text-primary);
+    height: 40px;
+    padding: 0 0.85rem;
+}
+
+.hub-inline-form input:focus,
+.hub-inline-form select:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+
+/* --- Modais, Formulários, Selects, Flatpickr e Toast (Claro + Escuro) --- */
+
+.modal {
+    background: var(--overlay-bg);
+    backdrop-filter: blur(6px);
+}
+
+.modal-content {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 28px;
+    box-shadow: var(--glass-shadow);
+    overflow: hidden;
+}
+
+.modal-header {
+    background: var(--surface-low);
+    border-bottom: 1px solid var(--outline-subtle);
+    padding: 1.25rem 1.4rem;
+}
+
+.modal-actions {
+    background: var(--surface-low);
+    border-top: 1px solid var(--outline-subtle);
+    padding: 1rem 1.4rem;
+}
+
+.modal-close {
+    border-radius: 999px;
+}
+
+.modal-close:hover {
+    background: var(--surface-high);
+}
+
+.form-group input,
+.form-group select,
+.select-trigger {
+    background: var(--input-bg);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 16px;
+    color: var(--text-primary);
+}
+
+.form-group input:focus,
+.form-group select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-container);
+}
+
+.form-group select option,
+.filter-select option {
+    background: var(--surface-low);
+    color: var(--text-primary);
+}
+
+.custom-select-options,
+.select-options,
+.desc-autocomplete-list {
+    background: var(--surface-low) !important;
+    border: 1px solid var(--outline-subtle) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--glass-shadow) !important;
+}
+
+.select-option:hover,
+.desc-autocomplete-item:hover,
+.desc-autocomplete-item.active {
+    background: var(--surface-high) !important;
+}
+
+.custom-option.selected {
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day:focus {
+    background: var(--primary) !important;
+    color: var(--on-primary) !important;
+    border-color: var(--primary) !important;
+    box-shadow: none !important;
+}
+
+/* --- Modal de Estatísticas Detalhadas (Light + Dark M3 Expressive) --- */
+
+.stats-modal-content .modal-body {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.stats-nav-bar {
+    border-bottom: 1px solid var(--outline-subtle);
+}
+
+.stats-chip {
+    background: var(--surface-high);
+    border: none;
+    color: var(--text-secondary);
+    border-radius: 999px;
+}
+
+.stats-chip:hover {
+    background: var(--surface-highest);
+    color: var(--text-primary);
+}
+
+.stats-chip.active {
+    background: var(--primary);
+    border-color: transparent;
+    color: var(--on-primary);
+    box-shadow: none;
+}
+
+.stats-month-stepper,
+.stats-tab-group {
+    background: var(--surface);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 999px;
+}
+
+.stats-step-btn:hover:not(:disabled),
+.stats-tab-btn.active {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    border-radius: 999px;
+}
+
+.stats-kpi-card,
+.stats-mini-card,
+.stats-section-box,
+.stats-cat-card,
+.stats-ranking-item {
+    background: var(--surface);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 20px;
+}
+
+.stats-kpi-card:hover,
+.stats-mini-card:hover,
+.stats-cat-card:hover {
+    background: var(--surface-high);
+    border-color: var(--outline-subtle);
+}
+
+.stats-mini-card.spike-card {
+    background: var(--warning-container);
+    border-color: transparent;
+}
+
+.stats-kpi-value,
+.stats-mini-title,
+.stats-cat-amount,
+.stats-ranking-amount,
+.stats-drill-right {
+    color: var(--text-primary);
+}
+
+.stats-kpi-value.positive {
+    color: var(--income-color);
+}
+
+.stats-kpi-value.negative {
+    color: var(--expense-color);
+}
+
+.stats-drill-item {
+    background: var(--surface-high);
+    border-radius: 10px;
+}
+
+.stats-target-preset-btn {
+    background: var(--surface-high);
+    color: var(--text-secondary);
+    border-color: transparent;
+    border-radius: 999px;
+}
+
+.stats-target-preset-btn:hover {
+    background: var(--surface-highest);
+    color: var(--text-primary);
+}
+
+.stats-target-preset-btn.active {
+    background: var(--primary);
+    border-color: transparent;
+    color: var(--on-primary);
+}
+
+.stats-target-custom-input {
+    background: var(--surface-low);
+    border-color: var(--outline-strong);
+    color: var(--text-primary);
+}
+
+.stats-target-apply-btn {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border-color: transparent;
+}
+
+.stats-target-apply-btn:hover {
+    background: var(--primary);
+    color: var(--on-primary);
+}
+
+.stats-heatmap-cell,
+.stats-heatmap-cell.level-0,
+.stats-legend-cell.level-0 {
+    background: var(--surface-highest);
+}
+
+.stats-heatmap-cell.level-1,
+.stats-legend-cell.level-1 {
+    background: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.stats-heatmap-cell.level-2,
+.stats-legend-cell.level-2 {
+    background: color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.stats-heatmap-cell.level-3,
+.stats-legend-cell.level-3 {
+    background: color-mix(in srgb, var(--primary) 80%, transparent);
+}
+
+.stats-heatmap-cell.level-4,
+.stats-legend-cell.level-4 {
+    background: var(--primary);
+    box-shadow: none;
+}
+
+.stats-heatmap-cell:hover {
+    outline: 1.5px solid var(--text-primary);
+    box-shadow: none;
+}
+
+.stats-heatmap-cell.is-nav-month {
+    border: 1px solid var(--outline-strong);
+}
+
+.stats-tooltip {
+    background: var(--surface-highest);
+    border: 1px solid var(--outline-subtle);
+    color: var(--text-primary);
+    border-radius: 12px;
+    box-shadow: var(--glass-shadow);
+}
+
+.delete-info,
+.subs-item,
+.series-item,
+.series-stat {
+    background: var(--surface);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 16px;
+}
+
+.subs-item.inactive {
+    background: var(--surface-high);
+    border-color: transparent;
+    opacity: 0.65;
+}
+
+.subs-item.inactive .subs-name,
+.subs-item.inactive .subs-amount {
+    color: var(--text-muted);
+}
+
+.flatpickr-calendar {
+    background: var(--surface-low) !important;
+    border: 1px solid var(--outline-subtle) !important;
+    border-radius: 22px !important;
+    box-shadow: var(--glass-shadow) !important;
+}
+
+.flatpickr-current-month .flatpickr-monthDropdown-months,
+.flatpickr-monthDropdown-months option {
+    background: var(--surface-low) !important;
+    color: var(--text-primary) !important;
+}
+
+.toast {
+    background: #2B3036;
+    border: 1px solid var(--outline-strong);
+    border-radius: 999px;
+    padding: 0.8rem 1.35rem;
+    box-shadow: var(--glass-shadow);
+    color: #F4F7FA;
+}
+
+[data-theme="light"] .toast {
+    background: #1C2127;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #F6FAFE;
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) .toast {
+        background: #1C2127;
+        border-color: rgba(255, 255, 255, 0.12);
+        color: #F6FAFE;
+    }
+}
+
+.toast.info,
+.toast.success,
+.toast.error {
+    box-shadow: var(--glass-shadow);
+}
+
+.toast.info {
+    border-color: var(--primary);
+}
+
+.toast.success {
+    border-color: var(--income-color);
+}
+
+.toast.error {
+    border-color: var(--expense-color);
+}
+
+/* --- Tela de Login Material 3 Expressive --- */
+
+.login-overlay {
+    background: var(--body-bg);
+    backdrop-filter: none;
+}
+
+.login-card {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 32px;
+    padding: 2.5rem 2.25rem;
+    max-width: 440px;
+    box-shadow: var(--glass-shadow);
+    gap: 1.25rem;
+}
+
+.login-icon {
+    width: 76px;
+    height: 76px;
+    padding: 0;
+    border-radius: 22px;
+    background: transparent;
+    color: var(--on-primary-container);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+    margin-bottom: 0.25rem;
+}
+
+.login-icon img {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.login-card h2 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+}
+
+.login-note {
+    background: var(--surface);
+    border: none;
+    border-radius: 16px;
+    color: var(--text-secondary);
+}
+
+.btn-lg {
+    height: 48px;
+    border-radius: 999px;
+    font-size: 0.95rem;
+}
+
+/* --- Modo Privacidade estendido ao Hub --- */
+
+.privacy-mode .hub-kpi-value,
+.privacy-mode .hub-dial-score,
+.privacy-mode .hub-money {
+    filter: blur(8px);
+    user-select: none;
+}
+
+/* --- Responsividade --- */
+
+@media (max-width: 1080px) {
+    .hub-overview-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .header {
+        padding: calc(env(safe-area-inset-top, 0px) + 0.6rem) 0.9rem 0.6rem;
+    }
+
+    .main-nav-tabs {
+        order: 3;
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .main-nav-btn {
+        flex: 1;
+        padding: 0.48rem 0.65rem;
+        font-size: 0.8rem;
+    }
+
+    .hub-grid-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .content-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 720px) {
+    .hub-score-row {
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .hub-score-row .hub-grid-2 {
+        width: 100%;
+    }
+
+    .hub-grid-2 {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .summary-card,
+    .summary-card.balance {
+        flex: 1 1 100%;
+    }
+
+    .hub-overview-strip,
+    .hub-grid-3 {
+        grid-template-columns: 1fr;
+    }
+
+    .main-nav-btn span {
+        display: inline !important;
+    }
+
+    .main-nav-btn svg {
+        display: none;
+    }
+
+    .summary-card {
+        flex-direction: row;
+        text-align: left;
+    }
+
+    .hub-page-title {
+        font-size: 1.35rem;
+    }
+
+    .search-field-wrap {
+        width: 100%;
+        min-width: 0;
+    }
+}

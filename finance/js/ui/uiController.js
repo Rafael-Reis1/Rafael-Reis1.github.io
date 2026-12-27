@@ -195,11 +195,150 @@ export class UIController {
         this.btnExportCsvMenu = document.getElementById('btnExportCsvMenu');
         this.hubOverviewStrip = document.getElementById('hubOverviewStrip');
         this.hubModal = document.getElementById('hubModal');
-        this.hubView = new HubView(this.fm, (msg, type) => this.showToast(msg, type));
+        this.mainPageTabs = document.getElementById('mainPageTabs');
+        this.pageOverview = document.getElementById('pageOverview');
+        this.pageHub = document.getElementById('pageHub');
+        this.activeMainTab = 'overview';
+
+        this.btnThemeToggle = document.getElementById('btnThemeToggle');
+        this.themePillGroup = document.getElementById('themePillGroup');
+
+        this.hubView = new HubView(
+            this.fm,
+            (msg, type) => this.showToast(msg, type),
+            {
+                onNavigateTab: (tab) => this.switchMainTab(tab),
+                onOpenStats: () => this.statsView.open(),
+                onOpenSubscriptions: () => this.openSubsModal('expense'),
+                onOpenFixedIncomes: () => this.openSubsModal('income')
+            }
+        );
         this.fm.onPortfolioUpdateCallback = () => {
             this.renderHubOverviewStrip();
-            if (this.hubView.isOpen()) this.hubView.render();
+            if (this.activeMainTab !== 'overview' || this.hubView.isOpen()) {
+                this.hubView.render();
+            }
         };
+        this.initThemeManager();
+    }
+
+    initThemeManager() {
+        const stored = localStorage.getItem('finance_theme_mode') || 'system';
+        this.applyTheme(stored, false);
+
+        if (this.btnThemeToggle) {
+            this.btnThemeToggle.addEventListener('click', () => {
+                const order = ['system', 'light', 'dark'];
+                const current = localStorage.getItem('finance_theme_mode') || 'system';
+                const next = order[(order.indexOf(current) + 1) % order.length];
+                this.applyTheme(next, true);
+            });
+        }
+
+        if (this.themePillGroup) {
+            this.themePillGroup.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-set-theme]');
+                if (!btn) return;
+                this.applyTheme(btn.dataset.setTheme, true);
+            });
+        }
+
+        const media = window.matchMedia?.('(prefers-color-scheme: light)');
+        if (media?.addEventListener) {
+            media.addEventListener('change', () => {
+                if ((localStorage.getItem('finance_theme_mode') || 'system') === 'system') {
+                    this.applyTheme('system', false);
+                }
+            });
+        }
+    }
+
+    applyTheme(mode = 'system', showFeedback = false) {
+        const valid = ['system', 'light', 'dark'].includes(mode) ? mode : 'system';
+        try {
+            localStorage.setItem('finance_theme_mode', valid);
+        } catch (_) {}
+
+        if (valid === 'light' || valid === 'dark') {
+            document.documentElement.setAttribute('data-theme', valid);
+        } else {
+            document.documentElement.removeAttribute('data-theme');
+        }
+
+        const effectiveLight = valid === 'light' ||
+            (valid === 'system' && window.matchMedia?.('(prefers-color-scheme: light)').matches);
+
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+            themeMeta.setAttribute('content', effectiveLight ? '#F6FAFE' : '#101417');
+        }
+
+        const iconSys = document.getElementById('themeIconSystem');
+        const iconLight = document.getElementById('themeIconLight');
+        const iconDark = document.getElementById('themeIconDark');
+        if (iconSys) iconSys.style.display = valid === 'system' ? 'block' : 'none';
+        if (iconLight) iconLight.style.display = valid === 'light' ? 'block' : 'none';
+        if (iconDark) iconDark.style.display = valid === 'dark' ? 'block' : 'none';
+
+        if (this.themePillGroup) {
+            this.themePillGroup.querySelectorAll('[data-set-theme]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.setTheme === valid);
+            });
+        }
+
+        if (this.chart || this.incomeChart) {
+            this.refreshChartThemeColors();
+        }
+
+        if (showFeedback) {
+            const labels = { system: 'Tema automático (Sistema)', light: 'Tema claro ativado', dark: 'Tema escuro ativado' };
+            this.showToast(labels[valid], 'info');
+        }
+    }
+
+    getChartThemeColors() {
+        const styles = getComputedStyle(document.documentElement);
+        const textSecondary = styles.getPropertyValue('--text-secondary').trim() || '#C0C7CD';
+        const surfaceLow = styles.getPropertyValue('--surface-low').trim() || '#181C20';
+        const muted = styles.getPropertyValue('--outline-subtle').trim() || 'rgba(192, 199, 205, 0.14)';
+        return { textSecondary, surfaceLow, muted };
+    }
+
+    refreshChartThemeColors() {
+        const { textSecondary, surfaceLow } = this.getChartThemeColors();
+        [this.chart, this.incomeChart].forEach(ch => {
+            if (!ch) return;
+            if (ch.data?.datasets?.[0]) {
+                ch.data.datasets[0].borderColor = surfaceLow;
+            }
+            if (ch.options?.plugins?.legend?.labels) {
+                ch.options.plugins.legend.labels.color = textSecondary;
+            }
+            ch.update('none');
+        });
+    }
+
+    switchMainTab(tab = 'overview') {
+        const validTabs = ['overview', 'health', 'wallet', 'goals', 'groups'];
+        const target = validTabs.includes(tab) ? tab : 'overview';
+        this.activeMainTab = target;
+
+        if (this.mainPageTabs) {
+            this.mainPageTabs.querySelectorAll('[data-main-tab]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.mainTab === target);
+            });
+        }
+
+        if (this.pageOverview && this.pageHub) {
+            const isOverview = target === 'overview';
+            this.pageOverview.hidden = !isOverview;
+            this.pageHub.hidden = isOverview;
+            if (!isOverview) {
+                this.hubView.renderTab(target);
+            }
+            const scroller = document.querySelector('.app-body-wrapper');
+            if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+        }
     }
 
     handleAnonymousLogin() {
@@ -422,18 +561,26 @@ export class UIController {
             this.userDropdown.classList.remove('active');
         });
 
+        if (this.mainPageTabs) {
+            this.mainPageTabs.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-main-tab]');
+                if (!btn) return;
+                this.switchMainTab(btn.dataset.mainTab);
+            });
+        }
+
         if (this.btnOpenStats) {
             this.btnOpenStats.addEventListener('click', () => this.statsView.open());
         }
 
         if (this.btnOpenHub) {
-            this.btnOpenHub.addEventListener('click', () => this.hubView.open('health'));
+            this.btnOpenHub.addEventListener('click', () => this.switchMainTab('health'));
         }
 
         if (this.btnHubMenu) {
             this.btnHubMenu.addEventListener('click', () => {
                 this.userDropdown.classList.remove('active');
-                this.hubView.open('wallet');
+                this.switchMainTab('wallet');
             });
         }
 
@@ -444,7 +591,7 @@ export class UIController {
                 const accById = Object.fromEntries((this.fm.accounts || []).map(a => [a.id, a]));
                 const now = new Date();
                 const slug = formatYm(now.getFullYear(), now.getMonth() + 1);
-                this.hubView.downloadCsv(`finance_extrato_${slug}.csv`, buildPersonalCsv(view.visible, accById));
+                this.hubView.downloadCsv(`koban_extrato_${slug}.csv`, buildPersonalCsv(view.visible, accById));
             });
         }
 
@@ -452,7 +599,7 @@ export class UIController {
             this.hubOverviewStrip.addEventListener('click', (e) => {
                 const card = e.target.closest('[data-open-hub-tab]');
                 if (!card) return;
-                this.hubView.open(card.dataset.openHubTab);
+                this.switchMainTab(card.dataset.openHubTab);
             });
         }
 
@@ -743,7 +890,7 @@ export class UIController {
         if (this.statsModal && this.statsModal.classList.contains('active') && this.statsView) {
             this.statsView.render();
         }
-        if (this.hubModal && this.hubModal.classList.contains('active') && this.hubView) {
+        if (this.hubView && (this.activeMainTab !== 'overview' || this.hubView.isOpen())) {
             this.hubView.render();
         }
     }
@@ -947,6 +1094,7 @@ export class UIController {
             this.chart.data.datasets[0].backgroundColor = colors;
             this.chart.update();
         } else {
+            const themeColors = this.getChartThemeColors();
             this.chart = new Chart(this.chartCanvas, {
                 type: 'doughnut',
                 data: {
@@ -954,11 +1102,12 @@ export class UIController {
                     datasets: [{
                         data: data,
                         backgroundColor: colors,
-                        borderColor: 'rgba(255, 255, 255, 0.1)',
-                        borderWidth: 2
+                        borderColor: themeColors.surfaceLow,
+                        borderWidth: 3
                     }]
                 },
                 options: {
+                    cutout: '66%',
                     responsive: true,
                     maintainAspectRatio: false,
                     plugins: {
@@ -984,14 +1133,17 @@ export class UIController {
                                 }, 0);
                             },
                             labels: {
-                                color: 'rgba(255, 255, 255, 0.7)',
-                                padding: 15,
+                                color: themeColors.textSecondary,
+                                padding: 14,
+                                usePointStyle: true,
+                                pointStyle: 'circle',
                                 font: {
                                     family: 'Inter',
                                     size: 12
                                 },
                                 generateLabels: (chart) => {
                                     const data = chart.data;
+                                    const currentColors = this.getChartThemeColors();
                                     if (data.labels.length && data.datasets.length) {
                                         return data.labels.map((label, i) => {
                                             const meta = chart.getDatasetMeta(0);
@@ -999,10 +1151,10 @@ export class UIController {
 
                                             return {
                                                 text: label,
-                                                fontColor: 'rgba(255, 255, 255, 0.7)',
-                                                fillStyle: !chart.getDataVisibility(i) ? 'rgba(255, 255, 255, 0.1)' : style.backgroundColor,
-                                                strokeStyle: !chart.getDataVisibility(i) ? 'rgba(255, 255, 255, 0.1)' : style.borderColor,
-                                                lineWidth: style.borderWidth,
+                                                fontColor: currentColors.textSecondary,
+                                                fillStyle: !chart.getDataVisibility(i) ? currentColors.muted : style.backgroundColor,
+                                                strokeStyle: !chart.getDataVisibility(i) ? currentColors.muted : style.borderColor,
+                                                lineWidth: 0,
                                                 hidden: !chart.getDataVisibility(i),
                                                 index: i
                                             };
@@ -1064,6 +1216,7 @@ export class UIController {
             this.incomeChart.data.datasets[0].backgroundColor = colors;
             this.incomeChart.update();
         } else {
+            const themeColors = this.getChartThemeColors();
             this.incomeChart = new Chart(this.incomeChartCanvas, {
                 type: 'doughnut',
                 data: {
@@ -1071,11 +1224,12 @@ export class UIController {
                     datasets: [{
                         data: data,
                         backgroundColor: colors,
-                        borderColor: 'rgba(255, 255, 255, 0.1)',
-                        borderWidth: 2
+                        borderColor: themeColors.surfaceLow,
+                        borderWidth: 3
                     }]
                 },
                 options: {
+                    cutout: '66%',
                     responsive: true,
                     maintainAspectRatio: false,
                     plugins: {
@@ -1101,14 +1255,17 @@ export class UIController {
                                 }, 0);
                             },
                             labels: {
-                                color: 'rgba(255, 255, 255, 0.7)',
-                                padding: 15,
+                                color: themeColors.textSecondary,
+                                padding: 14,
+                                usePointStyle: true,
+                                pointStyle: 'circle',
                                 font: {
                                     family: 'Inter',
                                     size: 12
                                 },
                                 generateLabels: (chart) => {
                                     const data = chart.data;
+                                    const currentColors = this.getChartThemeColors();
                                     if (data.labels.length && data.datasets.length) {
                                         return data.labels.map((label, i) => {
                                             const meta = chart.getDatasetMeta(0);
@@ -1116,10 +1273,10 @@ export class UIController {
 
                                             return {
                                                 text: label,
-                                                fontColor: 'rgba(255, 255, 255, 0.7)',
-                                                fillStyle: !chart.getDataVisibility(i) ? 'rgba(255, 255, 255, 0.1)' : style.backgroundColor,
-                                                strokeStyle: !chart.getDataVisibility(i) ? 'rgba(255, 255, 255, 0.1)' : style.borderColor,
-                                                lineWidth: style.borderWidth,
+                                                fontColor: currentColors.textSecondary,
+                                                fillStyle: !chart.getDataVisibility(i) ? currentColors.muted : style.backgroundColor,
+                                                strokeStyle: !chart.getDataVisibility(i) ? currentColors.muted : style.borderColor,
+                                                lineWidth: 0,
                                                 hidden: !chart.getDataVisibility(i),
                                                 index: i
                                             };
@@ -1242,19 +1399,19 @@ export class UIController {
         this.hubOverviewStrip.innerHTML = `
             <div class="hub-strip-card" data-open-hub-tab="health">
                 <div>
-                    <div class="hub-kpi-label">Saúde Financeira</div>
+                    <div class="hub-kpi-label">Nota financeira</div>
                     <div class="hub-kpi-value">${isPrivacy ? '••' : health.score}/100 · ${escapeHtmlValue(health.band)}</div>
                     <div class="hub-muted">Previsão 6m & Limites</div>
                 </div>
-                <span class="hub-badge ${health.score >= 65 ? 'positive' : 'warning'}">Abrir →</span>
+                <span class="hub-badge ${health.score >= 65 ? 'positive' : 'warning'}">Análise →</span>
             </div>
             <div class="hub-strip-card" data-open-hub-tab="wallet">
                 <div>
-                    <div class="hub-kpi-label">Contas & Cartões (${this.fm.accounts.length})</div>
+                    <div class="hub-kpi-label">Carteira (${this.fm.accounts.length})</div>
                     <div class="hub-kpi-value">${fmt(portfolio.netWorth)}</div>
                     <div class="hub-muted">Faturas abertas: ${fmt(portfolio.totalOpenInvoices)}</div>
                 </div>
-                <span class="hub-badge">Carteira →</span>
+                <span class="hub-badge">Abrir →</span>
             </div>
             <div class="hub-strip-card" data-open-hub-tab="goals">
                 <div>
@@ -1266,7 +1423,7 @@ export class UIController {
             </div>
             <div class="hub-strip-card" data-open-hub-tab="groups">
                 <div>
-                    <div class="hub-kpi-label">Grupos Compartilhados</div>
+                    <div class="hub-kpi-label">Grupos</div>
                     <div class="hub-kpi-value">${this.fm.sharedSpaces.length} grupo(s)</div>
                     <div class="hub-muted">Contas conjuntas & Vaquinhas</div>
                 </div>
@@ -2211,7 +2368,7 @@ export class UIController {
 
         const a = document.createElement('a');
         a.href = url;
-        a.download = `financas_backup_${new Date().toISOString().split('T')[0]}.json`;
+        a.download = `koban_backup_${new Date().toISOString().split('T')[0]}.json`;
         a.click();
 
         URL.revokeObjectURL(url);

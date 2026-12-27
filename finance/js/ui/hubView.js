@@ -16,11 +16,13 @@ import {
 } from '../domain/planningDomain.js';
 
 export class HubView {
-    constructor(financeManager, onToast = () => {}) {
+    constructor(financeManager, onToast = () => {}, options = {}) {
         this.fm = financeManager;
         this.onToast = onToast;
+        this.options = options;
         this.modal = document.getElementById('hubModal');
-        this.content = document.getElementById('hubContent');
+        this.pageContent = document.getElementById('hubPageContent');
+        this.content = this.pageContent || document.getElementById('hubContent');
         this.tabs = document.getElementById('hubTabs');
         this.closeBtn = document.getElementById('closeHubModal');
 
@@ -50,10 +52,20 @@ export class HubView {
     }
 
     open(tab = 'health') {
-        if (!this.modal) return;
         this.activeTab = tab;
+        this.selectedGroupId = null;
+        if (this.pageContent && typeof this.options.onNavigateTab === 'function') {
+            this.options.onNavigateTab(tab);
+            return;
+        }
+        if (!this.modal) return;
         this.modal.classList.add('active');
         document.body.style.overflow = 'hidden';
+        this.render();
+    }
+
+    renderTab(tab = this.activeTab) {
+        this.activeTab = tab;
         this.render();
     }
 
@@ -66,7 +78,58 @@ export class HubView {
     }
 
     isOpen() {
+        if (this.pageContent) {
+            const pageHub = document.getElementById('pageHub');
+            return !!(pageHub && !pageHub.hidden);
+        }
         return !!(this.modal && this.modal.classList.contains('active'));
+    }
+
+    _renderScoreDialSvg(score, band, bandKey) {
+        const clamped = Math.max(0, Math.min(100, Number(score) || 0));
+        const r = 56;
+        const cx = 74;
+        const cy = 74;
+        const circumference = 2 * Math.PI * r;
+        const arcFraction = 240 / 360;
+        const arcLength = circumference * arcFraction;
+        const filledLength = arcLength * (clamped / 100);
+        const colorVar = bandKey === 'excellent'
+            ? 'var(--income-color)'
+            : bandKey === 'good'
+                ? 'var(--primary)'
+                : bandKey === 'attention'
+                    ? 'var(--warning-color)'
+                    : 'var(--expense-color)';
+
+        return `
+            <div class="hub-dial-wrap">
+                <svg class="hub-dial-svg" viewBox="0 0 148 148" aria-label="Nota financeira ${clamped} de 100">
+                    <circle
+                        cx="${cx}" cy="${cy}" r="${r}"
+                        fill="none"
+                        stroke="var(--surface-highest)"
+                        stroke-width="12"
+                        stroke-linecap="round"
+                        stroke-dasharray="${arcLength.toFixed(2)} ${circumference.toFixed(2)}"
+                        transform="rotate(150 ${cx} ${cy})"
+                    />
+                    <circle
+                        cx="${cx}" cy="${cy}" r="${r}"
+                        fill="none"
+                        stroke="${colorVar}"
+                        stroke-width="12"
+                        stroke-linecap="round"
+                        stroke-dasharray="${filledLength.toFixed(2)} ${circumference.toFixed(2)}"
+                        transform="rotate(150 ${cx} ${cy})"
+                    />
+                </svg>
+                <div class="hub-dial-center">
+                    <span class="hub-dial-score">${clamped}</span>
+                    <span class="hub-dial-band" style="color:${colorVar};">${escapeHtml(band)}</span>
+                </div>
+            </div>
+        `;
     }
 
     brl(val) {
@@ -117,22 +180,30 @@ export class HubView {
 
         return `
             <div class="hub-section">
+                <div class="hub-page-header">
+                    <div>
+                        <h2 class="hub-page-title">Análise</h2>
+                        <p class="hub-page-subtitle">Nota financeira, previsão de 6 meses e limites por categoria (${ym})</p>
+                    </div>
+                    <div class="hub-actions-row">
+                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="open-stats">Estatísticas detalhadas</button>
+                        <button type="button" class="btn btn-primary hub-btn-sm" data-hub-action="export-personal-csv">Exportar CSV</button>
+                    </div>
+                </div>
+
                 <div class="hub-card">
                     <div class="hub-card-header">
-                        <h4 class="hub-card-title">Saúde Financeira (${ym})</h4>
-                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="export-personal-csv">Exportar CSV do mês</button>
+                        <h4 class="hub-card-title">Nota financeira</h4>
+                        <span class="hub-badge ${health.score >= 70 ? 'positive' : health.score >= 50 ? 'warning' : 'negative'}">${escapeHtml(health.band)}</span>
                     </div>
                     <div class="hub-score-row">
-                        <div class="hub-score-ring ${health.bandKey}">
-                            <span>${health.score}</span>
-                            <small>${escapeHtml(health.band)}</small>
-                        </div>
+                        ${this._renderScoreDialSvg(health.score, health.band, health.bandKey)}
                         <div class="hub-grid-2" style="flex:1;">
                             ${health.pillars.map(p => `
-                                <div class="hub-row-item" style="flex-direction:column; align-items:stretch; gap:0.35rem;">
+                                <div class="hub-row-item" style="flex-direction:column; align-items:stretch; gap:0.4rem;">
                                     <div style="display:flex; justify-content:space-between; font-size:0.86rem;">
                                         <strong>${escapeHtml(p.title)}</strong>
-                                        <span>${p.score}/100</span>
+                                        <span style="font-variant-numeric:tabular-nums; font-weight:600;">${p.score}/100</span>
                                     </div>
                                     <div class="hub-progress-track">
                                         <div class="hub-progress-fill ${p.score >= 75 ? 'ok' : p.score >= 50 ? 'warning' : 'exceeded'}" style="width:${p.score}%"></div>
@@ -220,6 +291,20 @@ export class HubView {
 
         return `
             <div class="hub-section">
+                <div class="hub-page-header">
+                    <div>
+                        <h2 class="hub-page-title">Carteira</h2>
+                        <p class="hub-page-subtitle">Contas bancárias, benefícios, cartões de crédito e contas fixas</p>
+                    </div>
+                    <div class="hub-actions-row">
+                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="open-subs">Despesas Fixas</button>
+                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="open-fixed-incomes">Receitas Fixas</button>
+                        <button type="button" class="btn btn-primary hub-btn-sm" data-hub-action="toggle-account-form">
+                            ${this.showAccountForm ? 'Fechar' : '+ Conta / Cartão'}
+                        </button>
+                    </div>
+                </div>
+
                 <div class="hub-grid-3">
                     <div class="hub-card">
                         <span class="hub-kpi-label">Saldo nas contas</span>
@@ -233,12 +318,6 @@ export class HubView {
                         <span class="hub-kpi-label">Patrimônio total</span>
                         <span class="hub-kpi-value">${this.brl(portfolio.netWorth)}</span>
                     </div>
-                </div>
-
-                <div class="hub-actions-row">
-                    <button type="button" class="btn btn-primary hub-btn-sm" data-hub-action="toggle-account-form">
-                        ${this.showAccountForm ? 'Fechar formulário' : '+ Nova conta ou cartão'}
-                    </button>
                 </div>
 
                 ${this.showAccountForm ? `
@@ -319,6 +398,13 @@ export class HubView {
 
         return `
             <div class="hub-section">
+                <div class="hub-page-header">
+                    <div>
+                        <h2 class="hub-page-title">Metas e Investimentos</h2>
+                        <p class="hub-page-subtitle">Acompanhe suas caixinhas, objetivos e evolução patrimonial</p>
+                    </div>
+                </div>
+
                 <div class="hub-grid-3">
                     <div class="hub-card">
                         <span class="hub-kpi-label">Total investido (atual)</span>
@@ -502,7 +588,7 @@ export class HubView {
                                 <option value="expense">Despesa</option>
                                 <option value="contribution">Entrada / Cota</option>
                             </select>
-                            <input type="text" name="description" placeholder="Descrição (ex: Mercado, Carne)" required>
+                            <input type="text" name="description" placeholder="Descrição (ex: Mercado)" required>
                             <input type="text" name="amount" placeholder="Valor (R$)" required>
                             <input type="date" name="date" value="${todayString()}" required>
                             <button type="submit" class="btn btn-primary hub-btn-sm">Lançar</button>
@@ -536,10 +622,10 @@ export class HubView {
 
         return `
             <div class="hub-section">
-                <div class="hub-card-header">
+                <div class="hub-page-header">
                     <div>
-                        <h4 class="hub-card-title">Grupos Compartilhados (${spaces.length})</h4>
-                        <span class="hub-muted">Contas conjuntas, cartões compartilhados e vaquinhas sincronizados com o Android</span>
+                        <h2 class="hub-page-title">Grupos compartilhados</h2>
+                        <p class="hub-page-subtitle">Contas conjuntas, cartões compartilhados e vaquinhas sincronizados em tempo real</p>
                     </div>
                     <button type="button" class="btn btn-primary hub-btn-sm" data-hub-action="toggle-group-form">
                         ${this.showGroupForm ? 'Fechar' : '+ Novo grupo'}
@@ -601,12 +687,18 @@ export class HubView {
         const action = btn.dataset.hubAction;
 
         try {
-            if (action === 'export-personal-csv') {
+            if (action === 'open-stats') {
+                this.options.onOpenStats?.();
+            } else if (action === 'open-subs') {
+                this.options.onOpenSubscriptions?.();
+            } else if (action === 'open-fixed-incomes') {
+                this.options.onOpenFixedIncomes?.();
+            } else if (action === 'export-personal-csv') {
                 const now = new Date();
                 const ym = formatYm(now.getFullYear(), now.getMonth() + 1);
                 const monthTxs = this.fm.transactions.filter(t => String(t.date || '').startsWith(ym));
                 const accById = Object.fromEntries((this.fm.accounts || []).map(a => [a.id, a]));
-                this.downloadCsv(`finance_extrato_${ym}.csv`, buildPersonalCsv(monthTxs, accById));
+                this.downloadCsv(`koban_extrato_${ym}.csv`, buildPersonalCsv(monthTxs, accById));
             } else if (action === 'remove-cat-budget') {
                 await this.fm.setCategoryBudget(btn.dataset.key, null);
                 this.onToast('Limite removido.', 'success');
@@ -659,7 +751,7 @@ export class HubView {
                 const entries = this.fm.sharedEntriesBySpaceId[space.id] || [];
                 const summary = summarizeSharedSpace(space, entries, this.fm.currentUid());
                 const slug = String(space.name || 'grupo').replace(/[^a-zA-Z0-9_-]/g, '_');
-                this.downloadCsv(`finance_grupo_${slug}.csv`, buildSharedSpaceCsv(space, entries, summary));
+                this.downloadCsv(`koban_grupo_${slug}.csv`, buildSharedSpaceCsv(space, entries, summary));
             }
         } catch (err) {
             console.error(err);

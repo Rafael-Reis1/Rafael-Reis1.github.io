@@ -1,30 +1,181 @@
-/* Base: Variáveis globais (:root), paleta de cores de receitas/despesas e tema escuro */
+/* Base: Tokens Material 3 Expressive (Dark, Light e Sistema) alinhados ao Finance Android */
 
-:root {
-    --body-bg: #06071A;
-    --body-gradient: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+:root,
+[data-theme="dark"] {
+    color-scheme: dark;
 
-    --glass-bg: #131426;
-    --glass-bg-hover: #26284c;
-    --glass-border: rgba(255, 255, 255, 0.07);
-    --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-    --glass-blur: blur(12px);
+    /* Superfícies tonais M3 Expressive (Dark) */
+    --body-bg: #101417;
+    --body-gradient: #101417;
+    --surface-lowest: #0B0E11;
+    --surface-low: #181C20;
+    --surface: #1C2024;
+    --surface-high: #262B2F;
+    --surface-highest: #31363A;
 
-    --accent-color: #f2511b;
-    --accent-gradient: linear-gradient(135deg, #f2511b, #e0400b);
-    --accent-glow: 0 0 15px rgba(242, 81, 27, 0.5);
-    --income-color: #22c55e;
-    --income-glow: 0 0 15px rgba(34, 197, 94, 0.3);
-    --expense-color: #ef4444;
-    --expense-glow: 0 0 15px rgba(239, 68, 68, 0.3);
-    --danger-color: #dc3545;
+    /* Compatibilidade com seletores legados */
+    --glass-bg: var(--surface-low);
+    --glass-bg-hover: var(--surface-high);
+    --glass-border: rgba(224, 227, 231, 0.08);
+    --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+    --glass-blur: none;
 
-    --text-primary: #ffffff;
-    --text-secondary: rgba(255, 255, 255, 0.7);
-    --text-muted: rgba(255, 255, 255, 0.5);
+    /* Cores principais M3 Expressive */
+    --primary: #93CCFF;
+    --on-primary: #003353;
+    --primary-container: #004A76;
+    --on-primary-container: #CCE5FF;
+    --secondary-container: #384856;
+    --on-secondary-container: #D3E4F5;
+    --tertiary: #CFC0E8;
+    --tertiary-container: #4C4163;
+    --on-tertiary-container: #EBDCFF;
 
-    --font-heading: 'Outfit', sans-serif;
-    --font-body: 'Inter', sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue';
+    --accent-color: var(--primary);
+    --accent-gradient: var(--primary);
+    --accent-glow: none;
 
-    --header-height: 3.125rem;
+    /* Semânticas financeiras */
+    --income-color: #6DD59C;
+    --income-container: rgba(109, 213, 156, 0.14);
+    --income-glow: none;
+    --expense-color: #F2B8B5;
+    --expense-container: rgba(242, 184, 181, 0.14);
+    --expense-neutral: #E0E3E7;
+    --expense-glow: none;
+    --warning-color: #FFB95C;
+    --warning-container: rgba(255, 185, 92, 0.15);
+    --danger-color: #FFB4AB;
+    --error-color: #F2B8B5;
+    --error-container: #93000A;
+    --on-error-container: #FFDAD6;
+
+    /* Tipografia & contornos */
+    --text-primary: #E0E3E7;
+    --text-secondary: #C0C7CD;
+    --text-muted: #8A9297;
+    --outline-subtle: rgba(192, 199, 205, 0.14);
+    --outline-strong: rgba(192, 199, 205, 0.28);
+    --header-bg: rgba(16, 20, 23, 0.88);
+    --overlay-bg: rgba(11, 14, 17, 0.78);
+    --input-bg: #1C2024;
+    --row-bg: #181C20;
+    --row-hover: #262B2F;
+    --scrollbar-thumb: rgba(192, 199, 205, 0.22);
+
+    --font-heading: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+    --header-height: 4.25rem;
+}
+
+[data-theme="light"] {
+    color-scheme: light;
+
+    /* Superfícies tonais M3 Expressive (Light) */
+    --body-bg: #F6FAFE;
+    --body-gradient: #F6FAFE;
+    --surface-lowest: #FFFFFF;
+    --surface-low: #FFFFFF;
+    --surface: #F0F4F8;
+    --surface-high: #E5E8ED;
+    --surface-highest: #DFE3E7;
+
+    --glass-bg: var(--surface-low);
+    --glass-bg-hover: var(--surface);
+    --glass-border: rgba(24, 28, 32, 0.08);
+    --glass-shadow: 0 8px 28px rgba(16, 24, 40, 0.08);
+
+    --primary: #1A6494;
+    --on-primary: #FFFFFF;
+    --primary-container: #CCE5FF;
+    --on-primary-container: #001E32;
+    --secondary-container: #D3E4F5;
+    --on-secondary-container: #0B1D29;
+    --tertiary: #65587B;
+    --tertiary-container: #EBDCFF;
+    --on-tertiary-container: #201634;
+
+    --accent-color: var(--primary);
+    --accent-gradient: var(--primary);
+
+    --income-color: #146C43;
+    --income-container: #D7F5E4;
+    --expense-color: #B3261E;
+    --expense-container: #FFDAD6;
+    --expense-neutral: #181C20;
+    --warning-color: #9A5B00;
+    --warning-container: rgba(154, 91, 0, 0.12);
+    --danger-color: #BA1A1A;
+    --error-color: #BA1A1A;
+    --error-container: #FFDAD6;
+    --on-error-container: #410002;
+
+    --text-primary: #181C20;
+    --text-secondary: #40484D;
+    --text-muted: #70787E;
+    --outline-subtle: rgba(24, 28, 32, 0.10);
+    --outline-strong: rgba(24, 28, 32, 0.22);
+    --header-bg: rgba(246, 250, 254, 0.90);
+    --overlay-bg: rgba(24, 28, 32, 0.45);
+    --input-bg: #F0F4F8;
+    --row-bg: #FFFFFF;
+    --row-hover: #F0F4F8;
+    --scrollbar-thumb: rgba(24, 28, 32, 0.18);
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]):not([data-theme="light"]) {
+        color-scheme: light;
+
+        --body-bg: #F6FAFE;
+        --body-gradient: #F6FAFE;
+        --surface-lowest: #FFFFFF;
+        --surface-low: #FFFFFF;
+        --surface: #F0F4F8;
+        --surface-high: #E5E8ED;
+        --surface-highest: #DFE3E7;
+
+        --glass-bg: var(--surface-low);
+        --glass-bg-hover: var(--surface);
+        --glass-border: rgba(24, 28, 32, 0.08);
+        --glass-shadow: 0 8px 28px rgba(16, 24, 40, 0.08);
+
+        --primary: #1A6494;
+        --on-primary: #FFFFFF;
+        --primary-container: #CCE5FF;
+        --on-primary-container: #001E32;
+        --secondary-container: #D3E4F5;
+        --on-secondary-container: #0B1D29;
+        --tertiary: #65587B;
+        --tertiary-container: #EBDCFF;
+        --on-tertiary-container: #201634;
+
+        --accent-color: var(--primary);
+        --accent-gradient: var(--primary);
+
+        --income-color: #146C43;
+        --income-container: #D7F5E4;
+        --expense-color: #B3261E;
+        --expense-container: #FFDAD6;
+        --expense-neutral: #181C20;
+        --warning-color: #9A5B00;
+        --warning-container: rgba(154, 91, 0, 0.12);
+        --danger-color: #BA1A1A;
+        --error-color: #BA1A1A;
+        --error-container: #FFDAD6;
+        --on-error-container: #410002;
+
+        --text-primary: #181C20;
+        --text-secondary: #40484D;
+        --text-muted: #70787E;
+        --outline-subtle: rgba(24, 28, 32, 0.10);
+        --outline-strong: rgba(24, 28, 32, 0.22);
+        --header-bg: rgba(246, 250, 254, 0.90);
+        --overlay-bg: rgba(24, 28, 32, 0.45);
+        --input-bg: #F0F4F8;
+        --row-bg: #FFFFFF;
+        --row-hover: #F0F4F8;
+        --scrollbar-thumb: rgba(24, 28, 32, 0.18);
+    }
 }

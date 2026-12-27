@@ -1,11 +1,11 @@
-/* Base: Reset universal, scrollbars padronizadas, estilos de html e body */
+/* Base: Reset universal, scrollbars adaptativas e canvas limpo Material 3 Expressive */
 
 * {
     padding: 0;
     margin: 0;
     box-sizing: border-box;
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 ::-webkit-scrollbar,
@@ -21,14 +21,8 @@
 
 ::-webkit-scrollbar-thumb,
 *::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 3px;
-    transition: background 0.2s ease;
-}
-
-::-webkit-scrollbar-thumb:hover,
-*::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.25);
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
 }
 
 html {
@@ -36,12 +30,12 @@ html {
 }
 
 body {
-    background-attachment: fixed;
+    background-color: var(--body-bg);
     color: var(--text-primary);
     height: 100dvh;
     font-family: var(--font-body);
-    line-height: 1.6;
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
-    background-size: 28px 28px;
+    line-height: 1.55;
     overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.2s ease, color 0.2s ease;
 }
