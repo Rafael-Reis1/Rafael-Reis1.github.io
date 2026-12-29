@@ -1,5 +1,6 @@
 import { CATEGORY_NAMES, CATEGORIES, EXPENSE_COLORS } from '../utils/constants.js';
 import { escapeHtml as escapeHtmlValue } from '../utils/helpers.js';
+import { renderCategoryBadge } from '../utils/categoryIcons.js';
 
 export class StatsView {
     constructor(financeManager) {
@@ -72,17 +73,20 @@ export class StatsView {
             this.tooltipEl = document.getElementById('statsTooltip');
         }
 
-        // Oculta tooltip ao rolar o modal
-        const modalBody = this.modal?.querySelector('.modal-body');
-        if (modalBody) {
-            modalBody.addEventListener('scroll', () => {
+        // Oculta tooltip ao rolar o modal ou a página principal
+        const scrollTargets = [
+            this.modal?.querySelector('.modal-body'),
+            document.querySelector('.app-body-wrapper')
+        ].filter(Boolean);
+        scrollTargets.forEach(el => {
+            el.addEventListener('scroll', () => {
                 if (this.tooltipEl) this.tooltipEl.style.opacity = '0';
             }, { passive: true });
-        }
+        });
 
-        // Atalho de teclado: Setas ← e → para navegar entre meses quando o modal está aberto
+        // Atalho de teclado: Setas ← e → para navegar entre meses quando visível
         document.addEventListener('keydown', (e) => {
-            if (!this.modal || !this.modal.classList.contains('active')) return;
+            if (!this.isVisible()) return;
             const tag = document.activeElement?.tagName?.toLowerCase();
             if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
             if (e.key === 'ArrowLeft') {
@@ -93,6 +97,21 @@ export class StatsView {
                 this.stepMonth(1);
             }
         });
+    }
+
+    isVisible() {
+        if (this.modal && this.modal.classList.contains('active')) return true;
+        if (this.container && this.container.isConnected) {
+            const pageHub = document.getElementById('pageHub');
+            return !(pageHub && pageHub.hidden);
+        }
+        return false;
+    }
+
+    mountInto(containerEl) {
+        if (!containerEl) return;
+        this.container = containerEl;
+        this.render();
     }
 
     escapeHtml(str) {
@@ -610,30 +629,30 @@ export class StatsView {
                 <div class="stats-split-header">
                     <span class="stats-split-item committed" title="Fixos: ${this.formatCurrency(fixedSubExpenseTotal)} | Parcelas: ${this.formatCurrency(installmentExpenseTotal)}">
                         <span class="stats-split-dot committed"></span>
-                        🔒 Fixos & Parcelas: <strong class="privacy-blur">${this.formatCurrency(committedExpenseTotal)}</strong> <small>(${committedPct}%)</small>
+                        Fixos e parcelas: <strong class="privacy-blur">${this.formatCurrency(committedExpenseTotal)}</strong> <small>(${committedPct}%)</small>
                     </span>
                     <span class="stats-split-item variable" title="Gastos variáveis e compras avulsas do período">
                         <span class="stats-split-dot variable"></span>
-                        ⚡ Variáveis / Livres: <strong class="privacy-blur">${this.formatCurrency(variableExpenseTotal)}</strong> <small>(${variablePct}%)</small>
+                        Variáveis: <strong class="privacy-blur">${this.formatCurrency(variableExpenseTotal)}</strong> <small>(${variablePct}%)</small>
                     </span>
                 </div>
                 <div class="stats-split-bar">
                     <div class="stats-split-fill committed" style="width: ${committedPct}%;" title="Comprometido (Fixos + Parcelas): ${committedPct}%"></div>
-                    <div class="stats-split-fill variable" style="width: ${variablePct}%;" title="Variáveis (Estilo de Vida): ${variablePct}%"></div>
+                    <div class="stats-split-fill variable" style="width: ${variablePct}%;" title="Variáveis: ${variablePct}%"></div>
                 </div>
                 ${(isCurrentActiveMonth && daysRemaining > 0 && variablePastExpenses > 0) ? `
                     <div class="stats-runrate-box">
                         <div class="stats-runrate-text">
-                            <span>🔮 <strong>Simulação de Ritmo Diário (${daysRemaining} ${daysRemaining === 1 ? 'dia restante' : 'dias restantes'}):</strong></span>
-                            <span class="privacy-blur">Se mantiver <strong>${this.formatCurrency(variableDailyPace)}/dia</strong> em gastos livres${futureScheduledExpenses > 0 ? ` + ${this.formatCurrency(futureScheduledExpenses)} agendados` : ''}, o total gasto chegaria a <strong>${this.formatCurrency(runRateTotalExpense)}</strong></span>
+                            <span><strong>Ritmo diário (${daysRemaining} ${daysRemaining === 1 ? 'dia restante' : 'dias restantes'}):</strong></span>
+                            <span class="privacy-blur">Mantendo <strong>${this.formatCurrency(variableDailyPace)}/dia</strong> em gastos variáveis${futureScheduledExpenses > 0 ? ` + ${this.formatCurrency(futureScheduledExpenses)} agendados` : ''}, o mês fecha em cerca de <strong>${this.formatCurrency(runRateTotalExpense)}</strong></span>
                         </div>
                         ${totalIncome > 0 ? `
                             <span class="stats-runrate-badge ${runRateBalance >= 0 ? 'positive' : 'negative'} privacy-blur">
-                                ${runRateBalance >= 0 ? `Simulação: +${this.formatCurrency(runRateBalance)}` : `Simulação: -${this.formatCurrency(Math.abs(runRateBalance))}`}
+                                ${runRateBalance >= 0 ? `Projeção: +${this.formatCurrency(runRateBalance)}` : `Projeção: −${this.formatCurrency(Math.abs(runRateBalance))}`}
                             </span>
                         ` : `
                             <span class="stats-runrate-badge neutral privacy-blur">
-                                +${this.formatCurrency(projectedExtraVariable)} variáveis até o fim do mês
+                                +${this.formatCurrency(projectedExtraVariable)} estimados até o fim do mês
                             </span>
                         `}
                     </div>
@@ -742,41 +761,41 @@ export class StatsView {
                 </div>
             </div>
 
-            <!-- Grid de 4 Cards Menores de Insights (Estilo Reading) -->
+            <!-- Grid de 4 Sinais do Período (Material 3 Expressive limpo) -->
             <div class="stats-grid-extra">
                 <!-- Card 1: Maior Pico de Gastos (mensal) ou Mês de Maior Gasto (macro) -->
                 ${isMonthlyMode ? `
                     <div class="stats-mini-card ${maxSpikeDay ? 'spike-card' : ''}">
-                        <div class="stats-mini-label" title="${isFutureMonth ? 'Pico Agendado' : 'Maior Pico'}">
-                            ${isFutureMonth ? '🚨 Pico Agendado' : '🚨 Maior Pico'}
+                        <div class="stats-mini-label" title="${isFutureMonth ? 'Pico agendado' : 'Maior pico'}">
+                            ${isFutureMonth ? 'Pico agendado' : 'Maior pico'}
                         </div>
                         <div class="stats-mini-title" title="${maxSpikeDay ? `Dia ${String(maxSpikeDay.dayNum).padStart(2, '0')}/${String(this.navMonth + 1).padStart(2, '0')}` : 'Sem picos atípicos'}">
-                            ${maxSpikeDay ? `Dia ${String(maxSpikeDay.dayNum).padStart(2, '0')}/${String(this.navMonth + 1).padStart(2, '0')}` : 'Sem picos atípicos'}
+                            ${maxSpikeDay ? `Dia ${String(maxSpikeDay.dayNum).padStart(2, '0')}/${String(this.navMonth + 1).padStart(2, '0')}` : 'Sem picos'}
                         </div>
-                        <div class="stats-mini-badge">
-                            ${maxSpikeDay ? `🔥 ${this.formatCurrency(maxSpikeDay.total)} <small>(${maxSpikeDay.multiplier}x)</small>` : 'Gastos lineares ✅'}
+                        <div class="stats-mini-badge ${maxSpikeDay ? 'warning' : 'success'}">
+                            ${maxSpikeDay ? `${this.formatCurrency(maxSpikeDay.total)} (${maxSpikeDay.multiplier}x)` : 'Gastos estáveis'}
                         </div>
                     </div>
                 ` : `
                     <div class="stats-mini-card ${mostExpensiveMonth ? 'spike-card' : ''}">
-                        <div class="stats-mini-label" title="Mês de Pico">
-                            🚨 Mês de Pico
+                        <div class="stats-mini-label" title="Mês de pico">
+                            Mês de pico
                         </div>
                         <div class="stats-mini-title" title="${mostExpensiveMonth ? mostExpensiveMonth.label : 'Sem registros'}">
                             ${mostExpensiveMonth ? mostExpensiveMonth.label : 'Sem registros'}
                         </div>
-                        <div class="stats-mini-badge">
-                            ${mostExpensiveMonth ? `🔥 ${this.formatCurrency(mostExpensiveMonth.expense)} <small>(${mostExpensiveMonth.pctOfTotal}%)</small>` : 'Gastos lineares ✅'}
+                        <div class="stats-mini-badge ${mostExpensiveMonth ? 'warning' : ''}">
+                            ${mostExpensiveMonth ? `${this.formatCurrency(mostExpensiveMonth.expense)} (${mostExpensiveMonth.pctOfTotal}%)` : 'Gastos estáveis'}
                         </div>
                     </div>
                 `}
 
                 <!-- Card 2: Maior Despesa Isolada -->
                 <div class="stats-mini-card">
-                    <div class="stats-mini-label" title="${isFutureMonth ? 'Maior Conta' : 'Maior Despesa'}">
-                        ${isFutureMonth ? '🛒 Maior Conta' : '🛒 Maior Despesa'}
+                    <div class="stats-mini-label" title="${isFutureMonth ? 'Maior conta' : 'Maior despesa'}">
+                        ${isFutureMonth ? 'Maior conta' : 'Maior despesa'}
                     </div>
-                    <div class="stats-mini-title" title="${largestExpense ? this.escapeHtml(largestExpense.description) : '-'}">
+                    <div class="stats-mini-title" title="${largestExpense ? this.escapeHtml(largestExpense.description) : 'Nenhuma'}">
                         ${largestExpense ? this.escapeHtml(largestExpense.description) : 'Nenhuma'}
                     </div>
                     <div class="stats-mini-badge">
@@ -787,8 +806,8 @@ export class StatsView {
                 <!-- Card 3: Dias Sem Gastos (mensal) ou Média Mensal (macro) -->
                 ${isMonthlyMode ? `
                     <div class="stats-mini-card">
-                        <div class="stats-mini-label" title="${isFutureMonth ? 'Dias Sem Contas' : 'Sem Gastos'}">
-                            ${isFutureMonth ? '📅 Dias Sem Contas' : '🌱 Sem Gastos'}
+                        <div class="stats-mini-label" title="${isFutureMonth ? 'Dias sem contas' : 'Dias sem gastos'}">
+                            ${isFutureMonth ? 'Dias sem contas' : 'Dias sem gastos'}
                         </div>
                         <div class="stats-mini-title">
                             ${isFutureMonth 
@@ -797,14 +816,14 @@ export class StatsView {
                         </div>
                         <div class="stats-mini-badge ${zeroSpendDaysCount > 0 ? 'success' : ''}">
                             ${isFutureMonth 
-                                ? (zeroSpendDaysCount > 0 ? 'Sem contas agendadas' : 'Contas em todos os dias')
-                                : (zeroSpendDaysCount > 0 ? 'Economia ativa 👏' : 'Todos com registro')}
+                                ? (zeroSpendDaysCount > 0 ? 'Sem contas agendadas' : 'Contas todos os dias')
+                                : (zeroSpendDaysCount > 0 ? 'Sem gastos registrados' : 'Todos com registro')}
                         </div>
                     </div>
                 ` : `
                     <div class="stats-mini-card">
-                        <div class="stats-mini-label" title="Média Mensal">
-                            📊 Média Mensal
+                        <div class="stats-mini-label" title="Média mensal">
+                            Média mensal
                         </div>
                         <div class="stats-mini-title privacy-blur">
                             ${this.formatCurrency(totalExpense / Math.max(1, monthsEvaluated))}
@@ -817,14 +836,14 @@ export class StatsView {
 
                 <!-- Card 4: Comprometimento Fixo -->
                 <div class="stats-mini-card">
-                    <div class="stats-mini-label" title="Custos Fixos">
-                        🔒 Custos Fixos
+                    <div class="stats-mini-label" title="Custos fixos">
+                        Custos fixos
                     </div>
                     <div class="stats-mini-title privacy-blur">
-                        ${totalIncome > 0 ? `${fixedCommitmentRate}% da Renda` : `${this.formatCurrency(totalFixedMonthly)} fixos`}
+                        ${totalIncome > 0 ? `${fixedCommitmentRate}% da renda` : `${this.formatCurrency(totalFixedMonthly)}`}
                     </div>
                     <div class="stats-mini-badge">
-                        ${totalIncome > 0 ? `${this.formatCurrency(totalFixedMonthly)}/mês fixos` : 'Assinaturas agendadas'}
+                        ${totalIncome > 0 ? `${this.formatCurrency(totalFixedMonthly)}/mês fixos` : 'Despesas fixas ativas'}
                     </div>
                 </div>
             </div>
@@ -834,28 +853,16 @@ export class StatsView {
                 <div class="stats-goal-card ${isConsumptionOver ? 'overbudget' : ''}">
                     <div class="stats-goal-header">
                         <div class="stats-goal-title">
-                            ${isConsumptionOver ? `
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2">
-                                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                                    <line x1="12" y1="9" x2="12" y2="13"></line>
-                                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                                </svg>
-                                <span>Consumo do Orçamento (${periodTitle})</span>
-                                <span class="stats-overbudget-pill">Orçamento Estourado</span>
-                            ` : `
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="color: var(--accent-color);">
-                                    <path d="M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/>
-                                </svg>
-                                <span>Consumo do Orçamento (${periodTitle})</span>
-                            `}
-                            <button type="button" class="stats-target-pill ${hasCustomTarget ? 'active' : ''}" id="btnToggleBudgetTarget" title="Configurar Teto de Gastos / Meta de Economia">
-                                🎯 ${hasCustomTarget ? `Teto: ${budgetTargetPct}%` : 'Definir Meta'} ✎
+                            <span>Consumo do orçamento (${periodTitle})</span>
+                            ${isConsumptionOver ? `<span class="stats-overbudget-pill">Acima da receita</span>` : ''}
+                            <button type="button" class="stats-target-pill ${hasCustomTarget ? 'active' : ''}" id="btnToggleBudgetTarget" title="Configurar teto de gastos / meta de economia">
+                                ${hasCustomTarget ? `Meta: ${budgetTargetPct}%` : 'Definir meta'}
                             </button>
                         </div>
                         <div class="stats-goal-stats">
                             ${this.formatCurrency(budgetExpense)} <small>/ ${this.formatCurrency(totalIncome)}</small>
                             ${isConsumptionOver ? `
-                                <span class="stats-overbudget-badge">🚨 ${consumptionRate}% (+${this.formatCurrency(overAmount)})</span>
+                                <span class="stats-overbudget-badge">${consumptionRate}% (+${this.formatCurrency(overAmount)})</span>
                             ` : `
                                 <small>(${consumptionRate}%)</small>
                             `}
@@ -865,8 +872,8 @@ export class StatsView {
                     ${this.isEditingBudgetTarget ? `
                         <div class="stats-target-editor">
                             <div class="stats-target-editor-top">
-                                <span class="stats-target-editor-label">🎯 Teto máximo de gastos (% da receita — sincronizado na nuvem):</span>
-                                <div class="stats-target-custom" title="Digite qualquer percentual personalizado entre 10% e 100%">
+                                <span class="stats-target-editor-label">Teto de gastos (% da receita — sincronizado com Android):</span>
+                                <div class="stats-target-custom" title="Digite qualquer percentual entre 10% e 100%">
                                     <span class="stats-target-custom-label">Personalizado:</span>
                                     <input type="number" id="customTargetInput" min="10" max="100" value="${budgetTargetPct}">
                                     <span>%</span>
@@ -903,16 +910,16 @@ export class StatsView {
                         <div class="stats-goal-sub">
                             ${isFutureMonth ? `
                                 <span>Saldo restante previsto: <strong style="color: var(--income-color);">${this.formatCurrency(remainingIncome)}</strong></span>
-                                <span>${hasCustomTarget ? (isOverTarget ? `<strong style="color: #fbbf24;">⚠️ +${this.formatCurrency(overTargetAmount)} acima da meta (${budgetTargetPct}%)</strong>` : `🎯 Margem na meta (${budgetTargetPct}%): ${this.formatCurrency(remainingToTarget)}`) : `${Math.max(0, 100 - consumptionRate)}% livre`}</span>
+                                <span>${hasCustomTarget ? (isOverTarget ? `<strong style="color: var(--warning-color);">+${this.formatCurrency(overTargetAmount)} acima da meta (${budgetTargetPct}%)</strong>` : `Margem na meta (${budgetTargetPct}%): ${this.formatCurrency(remainingToTarget)}`) : `${Math.max(0, 100 - consumptionRate)}% livre`}</span>
                             ` : willBeOverbudget ? `
-                                <span>Sobra atual: <strong style="color: #fbbf24;">${this.formatCurrency(remainingIncome)}</strong> <small style="color: #fbbf24;">(${this.formatCurrency(futureScheduledExpenses)} a vencer ⚠️)</small></span>
-                                <span style="color: #f87171; font-weight: 600;">Déficit previsto: -${this.formatCurrency(projectedDeficit)}</span>
+                                <span>Sobra atual: <strong style="color: var(--warning-color);">${this.formatCurrency(remainingIncome)}</strong> <small style="color: var(--warning-color);">(${this.formatCurrency(futureScheduledExpenses)} a vencer)</small></span>
+                                <span style="color: var(--expense-color); font-weight: 600;">Déficit previsto: −${this.formatCurrency(projectedDeficit)}</span>
                             ` : (isCurrentActiveMonth && futureScheduledExpenses > 0) ? `
                                 <span>Livre para gastar: <strong style="color: var(--income-color);">${this.formatCurrency(trueFreeAmount)}</strong> <small style="color: var(--text-secondary);">(${this.formatCurrency(futureScheduledExpenses)} a vencer)</small></span>
-                                <span>${hasCustomTarget ? (isOverTarget ? `<strong style="color: #fbbf24;">⚠️ +${this.formatCurrency(overTargetAmount)} acima da meta (${budgetTargetPct}%)</strong>` : `🎯 Na meta (${budgetTargetPct}%): restam ${this.formatCurrency(remainingToTarget)}`) : `${Math.max(0, Math.round((trueFreeAmount / totalIncome) * 100))}% livre`}</span>
+                                <span>${hasCustomTarget ? (isOverTarget ? `<strong style="color: var(--warning-color);">+${this.formatCurrency(overTargetAmount)} acima da meta (${budgetTargetPct}%)</strong>` : `Na meta (${budgetTargetPct}%): restam ${this.formatCurrency(remainingToTarget)}`) : `${Math.max(0, Math.round((trueFreeAmount / totalIncome) * 100))}% livre`}</span>
                             ` : `
                                 <span>Disponível para gastar: <strong style="color: var(--income-color);">${this.formatCurrency(remainingIncome)}</strong></span>
-                                <span>${hasCustomTarget ? (isOverTarget ? `<strong style="color: #fbbf24;">⚠️ +${this.formatCurrency(overTargetAmount)} acima da meta (${budgetTargetPct}%)</strong>` : `🎯 Na meta (${budgetTargetPct}%): restam ${this.formatCurrency(remainingToTarget)}`) : `${Math.max(0, 100 - consumptionRate)}% restante`}</span>
+                                <span>${hasCustomTarget ? (isOverTarget ? `<strong style="color: var(--warning-color);">+${this.formatCurrency(overTargetAmount)} acima da meta (${budgetTargetPct}%)</strong>` : `Na meta (${budgetTargetPct}%): restam ${this.formatCurrency(remainingToTarget)}`) : `${Math.max(0, 100 - consumptionRate)}% restante`}</span>
                             `}
                         </div>
                     `}
@@ -923,7 +930,7 @@ export class StatsView {
                 <div class="stats-goal-card">
                     <div class="stats-goal-header">
                         <div class="stats-goal-title">
-                            <span>⚖️ Composição de Gastos (${periodTitle})</span>
+                            <span>Composição de gastos (${periodTitle})</span>
                         </div>
                         <div class="stats-goal-stats privacy-blur">
                             ${this.formatCurrency(totalExpense)}
@@ -933,24 +940,19 @@ export class StatsView {
                 </div>
             ` : '')}
 
-            <!-- Seção de Gráficos e Heatmap -->
+            <!-- Seção de Gráficos -->
             <div class="stats-section-box">
                 <div class="stats-section-header">
                     <div class="stats-section-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <line x1="18" y1="20" x2="18" y2="10"></line>
-                            <line x1="12" y1="20" x2="12" y2="4"></line>
-                            <line x1="6" y1="20" x2="6" y2="14"></line>
-                        </svg>
                         <span id="statsChartTitle">${chartSectionTitle}</span>
                     </div>
                     ${isMonthlyMode ? `
                         <div class="stats-tab-group">
                             <button class="stats-tab-btn ${this.activeTab === 'daily' ? 'active' : ''}" id="tabDailyBtn">
-                                📅 Por Dia
+                                Por dia
                             </button>
                             <button class="stats-tab-btn ${this.activeTab === 'history' ? 'active' : ''}" id="tabHistBtn">
-                                📈 Histórico 6M
+                                Histórico 6M
                             </button>
                         </div>
                     ` : ''}
@@ -961,27 +963,27 @@ export class StatsView {
                 </div>
             </div>
 
-            <!-- Mapa de Atividade e Gastos Diários (Estilo GitHub / Reading) -->
+            <!-- Mapa de Atividade e Gastos Diários -->
             <div class="stats-section-box">
                 <div class="stats-section-header">
                     <div class="stats-section-title">
-                        <span>🔥 Mapa de Atividade e Gastos</span>
+                        <span>Mapa de gastos diários</span>
                         <small style="font-size: 0.775rem; color: var(--text-muted); font-weight: 400;" id="statsHeatmapSubtitle">
-                            (${this.heatmapSpan === 6 ? 'Últimos 6 Meses' : 'Últimos 12 Meses'})
+                            (${this.heatmapSpan === 6 ? 'Últimos 6 meses' : 'Últimos 12 meses'})
                         </small>
                     </div>
                     <div class="stats-tab-group">
                         <button class="stats-tab-btn ${this.heatmapSpan === 6 ? 'active' : ''}" id="heatmapSpan6Btn">
-                            6 Meses
+                            6 meses
                         </button>
                         <button class="stats-tab-btn ${this.heatmapSpan === 12 ? 'active' : ''}" id="heatmapSpan12Btn">
-                            12 Meses
+                            12 meses
                         </button>
                     </div>
                 </div>
                 <div class="stats-heatmap-wrapper" id="statsHeatmapWrapper"></div>
                 <div class="stats-heatmap-legend">
-                    <span>Zero Gasto</span>
+                    <span>Sem gasto</span>
                     <div class="stats-legend-cells">
                         <div class="stats-legend-cell level-0"></div>
                         <div class="stats-legend-cell level-1"></div>
@@ -989,7 +991,7 @@ export class StatsView {
                         <div class="stats-legend-cell level-3"></div>
                         <div class="stats-legend-cell level-4"></div>
                     </div>
-                    <span>Pico Alto</span>
+                    <span>Pico alto</span>
                 </div>
             </div>
 
@@ -998,18 +1000,18 @@ export class StatsView {
                 <div class="stats-section-box">
                     <div class="stats-section-header">
                         <div class="stats-section-title">
-                            ${isFutureMonth ? `🏷️ Contas Agendadas por Categoria (${periodTitle})` : (isMonthlyMode ? '⚖️ Principais Categorias vs Mês Anterior' : `🏷️ Principais Categorias (${periodTitle})`)}
+                            ${isFutureMonth ? `Contas agendadas por categoria (${periodTitle})` : (isMonthlyMode ? 'Principais categorias vs mês anterior' : `Principais categorias (${periodTitle})`)}
                         </div>
-                        <span class="stats-section-hint">👆 Clique na categoria para ver os itens</span>
+                        <span class="stats-section-hint">Clique em uma categoria para expandir</span>
                     </div>
                     <div class="stats-categories-list">
                         ${sortedCats.map(([catKey, amt]) => {
-                            const icon = CATEGORIES.expense[catKey] || '📦';
+                            const badgeHtml = renderCategoryBadge(catKey, { size: 'md', type: 'expense' });
                             const name = CATEGORY_NAMES[catKey] || catKey;
                             const prevAmt = prevMonthCatExpenses[catKey] || 0;
                             const diff = amt - prevAmt;
                             const pctOfTotal = totalExpense > 0 ? Math.round((amt / totalExpense) * 100) : 0;
-                            const catColor = EXPENSE_COLORS[catKey] || '#f2511b';
+                            const catColor = EXPENSE_COLORS[catKey] || 'var(--primary)';
                             const isExpanded = this.expandedCategories.has(catKey);
                             const catTxs = (categoryTxMap[catKey] || []).slice().sort((a, b) => b.amount - a.amount);
                             const visibleCatTxs = catTxs.slice(0, 8);
@@ -1018,15 +1020,15 @@ export class StatsView {
                             let diffHtml = '';
                             if (isMonthlyMode) {
                                 if (prevAmt === 0) {
-                                    diffHtml = `<span class="stats-cat-badge neutral">Novo este mês</span>`;
+                                    diffHtml = `<span class="stats-cat-badge neutral">Novo no mês</span>`;
                                 } else if (diff > 0) {
                                     const pct = Math.round((diff / prevAmt) * 100);
-                                    diffHtml = `<span class="stats-cat-badge danger">🔺 +${pct}% (+${this.formatCurrency(diff)})</span>`;
+                                    diffHtml = `<span class="stats-cat-badge danger">+${pct}% (+${this.formatCurrency(diff)})</span>`;
                                 } else if (diff < 0) {
                                     const pct = Math.round((Math.abs(diff) / prevAmt) * 100);
-                                    diffHtml = `<span class="stats-cat-badge success">🔻 -${pct}% (-${this.formatCurrency(Math.abs(diff))})</span>`;
+                                    diffHtml = `<span class="stats-cat-badge success">−${pct}% (−${this.formatCurrency(Math.abs(diff))})</span>`;
                                 } else {
-                                    diffHtml = `<span class="stats-cat-badge neutral">= Estável</span>`;
+                                    diffHtml = `<span class="stats-cat-badge neutral">Estável</span>`;
                                 }
                             } else {
                                 const monthlyCatAvg = amt / Math.max(1, monthsEvaluated);
@@ -1037,9 +1039,7 @@ export class StatsView {
                                 <div class="stats-cat-card clickable ${isExpanded ? 'expanded' : ''}" data-cat="${catKey}">
                                     <div class="stats-cat-top">
                                         <div class="stats-cat-info">
-                                            <div class="stats-cat-icon-wrap" style="background: ${catColor}1f; border-color: ${catColor}40;">
-                                                <span>${icon}</span>
-                                            </div>
+                                            ${badgeHtml}
                                             <div class="stats-cat-details">
                                                 <span class="stats-cat-name">
                                                     ${name}
@@ -1047,7 +1047,7 @@ export class StatsView {
                                                         <polyline points="6 9 12 15 18 9"></polyline>
                                                     </svg>
                                                 </span>
-                                                <span class="stats-cat-share">${pctOfTotal}% do total • ${catTxs.length} ${catTxs.length === 1 ? 'item' : 'itens'}</span>
+                                                <span class="stats-cat-share">${pctOfTotal}% do total · ${catTxs.length} ${catTxs.length === 1 ? 'item' : 'itens'}</span>
                                             </div>
                                         </div>
                                         <div class="stats-cat-value-wrap">
@@ -1056,7 +1056,7 @@ export class StatsView {
                                         </div>
                                     </div>
                                     <div class="stats-cat-bar-bg">
-                                        <div class="stats-cat-bar-fill" style="width: ${pctOfTotal}%; background: ${catColor}; box-shadow: 0 0 8px ${catColor}50;"></div>
+                                        <div class="stats-cat-bar-fill" style="width: ${pctOfTotal}%; background: ${catColor};"></div>
                                     </div>
                                     <div class="stats-cat-drilldown">
                                         <div class="stats-drill-list">
@@ -1065,8 +1065,8 @@ export class StatsView {
                                                 const shortDate = isMonthlyMode ? `${dS}/${mS}` : `${dS}/${mS}/${(yS || '').substring(2)}`;
                                                 const itemShare = amt > 0 ? Math.round((tx.amount / amt) * 100) : 0;
                                                 const tagBadge = tx.isFixedSub
-                                                    ? '<span class="stats-drill-tag fixed">🔒 Fixo</span>'
-                                                    : (tx.isInstallment ? '<span class="stats-drill-tag installment">💳 Parcela</span>' : (tx.date > todayStr ? '<span class="stats-drill-tag future">⏳ Agendado</span>' : ''));
+                                                    ? '<span class="stats-drill-tag fixed">Fixo</span>'
+                                                    : (tx.isInstallment ? '<span class="stats-drill-tag installment">Parcela</span>' : (tx.date > todayStr ? '<span class="stats-drill-tag future">Agendado</span>' : ''));
                                                 return `
                                                     <div class="stats-drill-item">
                                                         <div class="stats-drill-left">
@@ -1093,19 +1093,19 @@ export class StatsView {
                 </div>
             ` : ''}
 
-            <!-- Ranking de Despesas: Top 5 Maiores Gastos & Mais Frequentes (Vilões) -->
+            <!-- Ranking de Despesas: Top 5 Maiores Gastos & Mais Frequentes -->
             ${top5Expenses.length > 0 ? `
                 <div class="stats-section-box">
                     <div class="stats-section-header">
                         <div class="stats-section-title">
-                            <span>🏆 Ranking de Despesas (${periodTitle})</span>
+                            <span>Ranking de despesas (${periodTitle})</span>
                         </div>
                         <div class="stats-tab-group">
                             <button type="button" class="stats-tab-btn ${this.rankingTab === 'largest' ? 'active' : ''}" id="tabRankLargest">
-                                🏆 Top 5 Maiores
+                                Top 5 maiores
                             </button>
                             <button type="button" class="stats-tab-btn ${this.rankingTab === 'frequent' ? 'active' : ''}" id="tabRankFrequent">
-                                🔁 Mais Frequentes
+                                Mais frequentes
                             </button>
                         </div>
                     </div>
@@ -1113,18 +1113,18 @@ export class StatsView {
                     <!-- Aba 1: Top 5 Maiores Gastos Individuais -->
                     <div class="stats-ranking-list" id="rankListLargest" style="${this.rankingTab === 'largest' ? '' : 'display: none;'}">
                         ${top5Expenses.map((tx, idx) => {
-                            const icon = CATEGORIES.expense[tx.category] || '📦';
+                            const badgeHtml = renderCategoryBadge(tx.category, { size: 'md', type: 'expense' });
                             const catName = CATEGORY_NAMES[tx.category] || tx.category;
                             const pct = totalExpense > 0 ? Math.round((tx.amount / totalExpense) * 100) : 0;
-                            const badgeType = tx.isFixedSub ? '🔒 Fixo' : (tx.isInstallment ? '💳 Parcelado' : '⚡ Variável');
+                            const badgeType = tx.isFixedSub ? 'Fixo' : (tx.isInstallment ? 'Parcelado' : 'Variável');
                             return `
                                 <div class="stats-ranking-item">
                                     <div class="stats-ranking-left">
                                         <span class="stats-rank-pos rank-${idx + 1}">${idx + 1}º</span>
-                                        <div class="stats-ranking-icon">${icon}</div>
+                                        ${badgeHtml}
                                         <div class="stats-ranking-info">
                                             <span class="stats-ranking-desc" title="${this.escapeHtml(tx.description)}">${this.escapeHtml(tx.description)}</span>
-                                            <span class="stats-ranking-meta">${this.formatDateBR(tx.date)} • ${catName} • ${badgeType}</span>
+                                            <span class="stats-ranking-meta">${this.formatDateBR(tx.date)} · ${catName} · ${badgeType}</span>
                                         </div>
                                     </div>
                                     <div class="stats-ranking-right privacy-blur">
@@ -1139,7 +1139,7 @@ export class StatsView {
                     <!-- Aba 2: Top 5 Mais Frequentes / Acumulados -->
                     <div class="stats-ranking-list" id="rankListFrequent" style="${this.rankingTab === 'frequent' ? '' : 'display: none;'}">
                         ${top5Frequent.map((item, idx) => {
-                            const icon = CATEGORIES.expense[item.category] || '📦';
+                            const badgeHtml = renderCategoryBadge(item.category, { size: 'md', type: 'expense' });
                             const catName = CATEGORY_NAMES[item.category] || item.category;
                             const pct = totalExpense > 0 ? Math.round((item.totalAmount / totalExpense) * 100) : 0;
                             const avg = item.totalAmount / Math.max(1, item.count);
@@ -1147,10 +1147,10 @@ export class StatsView {
                                 <div class="stats-ranking-item">
                                     <div class="stats-ranking-left">
                                         <span class="stats-rank-freq">${item.count}x</span>
-                                        <div class="stats-ranking-icon">${icon}</div>
+                                        ${badgeHtml}
                                         <div class="stats-ranking-info">
                                             <span class="stats-ranking-desc" title="${this.escapeHtml(item.displayDesc)}">${this.escapeHtml(item.displayDesc)}</span>
-                                            <span class="stats-ranking-meta">${catName} • Média de ${this.formatCurrency(avg)} por lançamento</span>
+                                            <span class="stats-ranking-meta">${catName} · Média de ${this.formatCurrency(avg)} por lançamento</span>
                                         </div>
                                     </div>
                                     <div class="stats-ranking-right privacy-blur">

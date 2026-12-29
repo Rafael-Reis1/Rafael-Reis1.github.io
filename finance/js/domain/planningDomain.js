@@ -49,6 +49,14 @@ export function fullMonthLabel(ymStr) {
     return `${shortMonthLabel(ymStr)}/${String(y).slice(-2)}`;
 }
 
+export function longMonthLabel(ymStr) {
+    const [y, m] = String(ymStr || '').split('-').map(Number);
+    if (!y || !m) return String(ymStr || '');
+    const d = new Date(y, m - 1, 1);
+    const monthName = d.toLocaleDateString('pt-BR', { month: 'long' });
+    return `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} de ${y}`;
+}
+
 export function computeBillingCycle(dateIso, closingDay) {
     const parts = String(dateIso || '').split('-').map(Number);
     if (parts.length < 3 || parts.some(Number.isNaN)) return '';
@@ -58,12 +66,44 @@ export function computeBillingCycle(dateIso, closingDay) {
     return d >= close ? stepYearMonth(baseYm, 1) : baseYm;
 }
 
+export function isCreditCardTransaction(tx, account = null) {
+    if (!tx) return false;
+    return account?.type === 'credit_card' ||
+        tx.paymentMethod === 'credit_card' ||
+        Boolean(tx.billingMonth && String(tx.billingMonth).trim());
+}
+
+/**
+ * Paridade 1:1 com PortfolioCalculator.isTransactionOverdue no Android:
+ * compras no cartão só ficam vencidas após o vencimento da fatura (billingMonth + dueDay),
+ * nunca no dia seguinte à compra.
+ */
+export function isTransactionOverdue(tx, account = null, today = new Date()) {
+    if (!tx || tx.isPaid === true) return false;
+    const todayIso = `${formatYm(today.getFullYear(), today.getMonth() + 1)}-${String(today.getDate()).padStart(2, '0')}`;
+    if (isCreditCardTransaction(tx, account)) {
+        const cycle = (tx.billingMonth && /^\d{4}-\d{2}$/.test(String(tx.billingMonth).trim()))
+            ? String(tx.billingMonth).trim()
+            : computeBillingCycle(tx.date, account?.closingDay);
+        if (!cycle) return false;
+        const [cy, cm] = cycle.split('-').map(Number);
+        const lastDay = new Date(cy, cm, 0).getDate();
+        const dueDayNum = account?.dueDay
+            ? Math.max(1, Math.min(lastDay, Number(account.dueDay)))
+            : lastDay;
+        const dueIso = `${formatYm(cy, cm)}-${String(dueDayNum).padStart(2, '0')}`;
+        return todayIso > dueIso;
+    }
+    return String(tx.date || '') < todayIso;
+}
+
 export function computePortfolioSummary(accounts = [], investments = [], transactions = [], today = new Date()) {
     const todayYm = formatYm(today.getFullYear(), today.getMonth() + 1);
     const todayIso = `${todayYm}-${String(today.getDate()).padStart(2, '0')}`;
+    const activeAccounts = accounts.filter(a => !a.archived);
+    const activeAccountIds = new Set(activeAccounts.map(a => a.id));
 
-    const accountSummaries = accounts
-        .filter(a => !a.archived)
+    const accountSummaries = activeAccounts
         .map(acc => {
             const accTxs = transactions.filter(t => t.accountId === acc.id);
             if (acc.type === 'credit_card') {
@@ -94,9 +134,14 @@ export function computePortfolioSummary(accounts = [], investments = [], transac
 
             let delta = 0;
             accTxs.forEach(tx => {
-                if (!tx.isPaid) return;
+                if (!tx || typeof tx.date !== 'string' || tx.date > todayIso) return;
                 const amt = Number(tx.amount) || 0;
-                delta += tx.type === 'income' ? amt : -amt;
+                if (tx.type === 'income') {
+                    delta += amt;
+                } else if (tx.type === 'expense') {
+                    if (!tx.isPaid && tx.date < todayIso) return;
+                    delta -= amt;
+                }
             });
             const currentBalance = round2((Number(acc.initialBalance) || 0) + delta);
             return {
@@ -110,11 +155,23 @@ export function computePortfolioSummary(accounts = [], investments = [], transac
             };
         });
 
-    const bankCashBalance = round2(
-        accountSummaries
-            .filter(s => s.account.type !== 'credit_card' && s.account.includeInTotalBalance !== false)
-            .reduce((sum, s) => sum + s.currentBalance, 0)
-    );
+    const unlinkedBalance = transactions.reduce((acc, tx) => {
+        if (!tx || typeof tx.date !== 'string' || tx.date > todayIso) return acc;
+        if (tx.accountId && activeAccountIds.has(tx.accountId)) return acc;
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === 'income') return acc + amt;
+        if (tx.type === 'expense') {
+            if (!tx.isPaid && tx.date < todayIso) return acc;
+            return acc - amt;
+        }
+        return acc;
+    }, 0);
+
+    const includedAccountsBalance = accountSummaries
+        .filter(s => s.account.type !== 'credit_card' && s.account.includeInTotalBalance !== false)
+        .reduce((sum, s) => sum + s.currentBalance, 0);
+
+    const bankCashBalance = round2(includedAccountsBalance + unlinkedBalance);
     const totalOpenInvoices = round2(
         accountSummaries
             .filter(s => s.account.type === 'credit_card')
@@ -151,6 +208,30 @@ export function computePortfolioSummary(accounts = [], investments = [], transac
     };
 }
 
+function lerpDouble(value, x0, x1, y0, y1) {
+    if (x1 === x0) return y1;
+    const t = Math.max(0, Math.min(1, (value - x0) / (x1 - x0)));
+    return y0 + (y1 - y0) * t;
+}
+
+function lerpScore(value, x0, x1, y0, y1) {
+    return Math.max(0, Math.min(100, Math.round(lerpDouble(value, x0, x1, y0, y1))));
+}
+
+function resolveMonthlyExpenseBaseline(transactions, selectedYm, monthExpense) {
+    if (monthExpense > 0) return monthExpense;
+    const recentTotals = [];
+    for (let back = 1; back <= 3; back++) {
+        const pfx = stepYearMonth(selectedYm, -back);
+        const total = transactions
+            .filter(t => t.type === 'expense' && String(t.date || '').startsWith(pfx))
+            .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+        if (total > 0) recentTotals.push(total);
+    }
+    if (recentTotals.length === 0) return 0;
+    return recentTotals.reduce((a, b) => a + b, 0) / recentTotals.length;
+}
+
 export function evaluateFinancialHealth(
     transactions = [],
     accounts = [],
@@ -159,49 +240,130 @@ export function evaluateFinancialHealth(
     selectedYm = null,
     today = new Date()
 ) {
-    const ym = selectedYm || formatYm(today.getFullYear(), today.getMonth() + 1);
+    const currentYm = formatYm(today.getFullYear(), today.getMonth() + 1);
+    const ym = selectedYm || currentYm;
     const cleanPct = Math.max(10, Math.min(100, Number(budgetTargetPct) || 80));
     const portfolio = computePortfolioSummary(accounts, investments, transactions, today);
+    const accountById = new Map(accounts.map(a => [a.id, a]));
 
     const monthTxs = transactions.filter(t => String(t.date || '').startsWith(ym));
     const income = round2(monthTxs.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0));
     const expense = round2(monthTxs.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0));
     const budgetLimit = income > 0 ? round2(income * (cleanPct / 100)) : 0;
 
-    // 1. Ritmo da meta (30%)
-    let budgetScore = 72;
-    let budgetDetail = 'Cadastre receitas para calibrar sua meta.';
-    if (budgetLimit > 0) {
-        const ratio = expense / budgetLimit;
-        budgetScore = ratio <= 0.85 ? 95 : ratio <= 1.0 ? 78 : ratio <= 1.2 ? 48 : 22;
-        budgetDetail = `${Math.round(ratio * 100)}% da meta (${cleanPct}% da renda)`;
+    const [selY, selM] = ym.split('-').map(Number);
+    const daysInMonth = new Date(selY, selM, 0).getDate();
+    const isCurrentMonth = ym === currentYm;
+    const isFutureMonth = ym > currentYm;
+    const daysElapsed = isCurrentMonth
+        ? Math.max(1, Math.min(daysInMonth, today.getDate()))
+        : isFutureMonth ? 0 : daysInMonth;
+
+    // 1. Ritmo da meta (30%) — paridade 1:1 com FinancialHealthCalculator.kt
+    let budgetScore;
+    let budgetDetail;
+    if (budgetLimit <= 0) {
+        if (expense <= 0) {
+            budgetScore = 75;
+            budgetDetail = 'Sem movimentações registradas neste mês';
+        } else {
+            budgetScore = 60;
+            budgetDetail = `Cadastre entradas para medir a meta de ${cleanPct}%`;
+        }
+    } else {
+        const ratio = Math.max(0, expense / budgetLimit);
+        const projectedRatio = (isCurrentMonth && daysElapsed > 0)
+            ? ((expense / daysElapsed) * daysInMonth) / budgetLimit
+            : ratio;
+        const effectiveRatio = (isCurrentMonth && daysElapsed >= 4 && daysElapsed < daysInMonth)
+            ? Math.max(ratio, projectedRatio * 0.75 + ratio * 0.25)
+            : ratio;
+
+        if (effectiveRatio <= 0.70) budgetScore = 100;
+        else if (effectiveRatio <= 1.00) budgetScore = lerpScore(effectiveRatio, 0.70, 1.00, 100, 75);
+        else if (effectiveRatio <= 1.25) budgetScore = lerpScore(effectiveRatio, 1.00, 1.25, 75, 40);
+        else if (effectiveRatio <= 1.65) budgetScore = lerpScore(effectiveRatio, 1.25, 1.65, 40, 10);
+        else budgetScore = 10;
+
+        const usedPct = Math.round(ratio * 100);
+        if (ratio > 1.0) budgetDetail = `${usedPct}% da meta de ${cleanPct}% usada (acima)`;
+        else if (isCurrentMonth && daysElapsed >= 4 && projectedRatio > 1.05) budgetDetail = `${usedPct}% da meta usada · ritmo acelerado`;
+        else budgetDetail = `${usedPct}% da meta de ${cleanPct}% usada`;
     }
 
-    // 2. Pressão nos cartões (30%)
-    let creditScore = 88;
-    let creditDetail = 'Sem cartões pressionando o limite.';
-    if (portfolio.totalCreditLimit > 0) {
-        const utilPct = Math.round((portfolio.totalCreditUsed / portfolio.totalCreditLimit) * 100);
-        creditScore = utilPct <= 30 ? 96 : utilPct <= 55 ? 78 : utilPct <= 75 ? 52 : 25;
-        creditDetail = `${utilPct}% do limite total em uso`;
+    // 2. Pressão nos cartões (30%) — paridade 1:1 com FinancialHealthCalculator.kt
+    const cardSummaries = portfolio.accountSummaries.filter(s => s.account.type === 'credit_card');
+    const totalCreditLimit = round2(cardSummaries.reduce((sum, s) => sum + Math.max(0, Number(s.account.creditLimit) || 0), 0));
+    const usedCreditLimit = round2(cardSummaries.reduce((sum, s) => sum + Math.max(0, s.usedCreditLimit), 0));
+    const futureCommitted = round2(cardSummaries.reduce((sum, s) => sum + Math.max(0, s.futureCommittedAmount), 0));
+    const creditUtilPct = totalCreditLimit > 0 ? Math.max(0, Math.round((usedCreditLimit / totalCreditLimit) * 100)) : 0;
+
+    let creditScore;
+    let creditDetail;
+    if (totalCreditLimit <= 0) {
+        creditScore = 85;
+        creditDetail = 'Nenhum limite de cartão comprometido';
+    } else {
+        const ratio = Math.max(0, usedCreditLimit / totalCreditLimit);
+        if (ratio <= 0.30) creditScore = 100;
+        else if (ratio <= 0.55) creditScore = lerpScore(ratio, 0.30, 0.55, 100, 72);
+        else if (ratio <= 0.80) creditScore = lerpScore(ratio, 0.55, 0.80, 72, 35);
+        else if (ratio <= 1.00) creditScore = lerpScore(ratio, 0.80, 1.00, 35, 12);
+        else creditScore = 10;
+
+        const heavyInstallments = usedCreditLimit > 0 && futureCommitted >= usedCreditLimit * 0.55;
+        if (creditUtilPct === 0) creditDetail = 'Limite livre nos cartões';
+        else if (heavyInstallments && creditUtilPct >= 40) creditDetail = `${creditUtilPct}% do limite em uso · parcelas futuras pesam`;
+        else creditDetail = `${creditUtilPct}% do limite total comprometido`;
     }
 
-    // 3. Margem do mês (20%)
-    let marginScore = 65;
-    let marginDetail = 'Sem entradas registradas neste mês.';
-    if (income > 0) {
-        const savePct = Math.round(((income - expense) / income) * 100);
-        marginScore = savePct >= 25 ? 96 : savePct >= 10 ? 78 : savePct >= 0 ? 55 : 22;
-        marginDetail = savePct >= 0 ? `Sobra estimada de ${savePct}%` : `Déficit de ${Math.abs(savePct)}%`;
+    // 3. Margem do mês (20%) — paridade 1:1 com FinancialHealthCalculator.kt
+    let marginScore;
+    let marginDetail;
+    if (income <= 0) {
+        if (expense <= 0) {
+            marginScore = 75;
+            marginDetail = 'Aguardando entradas e gastos do mês';
+        } else {
+            marginScore = 55;
+            marginDetail = 'Sem entradas registradas para calcular sobra';
+        }
+    } else {
+        const savingsRatio = (income - expense) / income;
+        const savingsPct = Math.round(savingsRatio * 100);
+        if (savingsRatio >= 0.25) marginScore = 100;
+        else if (savingsRatio >= 0.15) marginScore = lerpScore(savingsRatio, 0.15, 0.25, 85, 100);
+        else if (savingsRatio >= 0.0) marginScore = lerpScore(savingsRatio, 0.0, 0.15, 55, 85);
+        else if (savingsRatio >= -0.30) marginScore = lerpScore(savingsRatio, -0.30, 0.0, 20, 55);
+        else marginScore = 10;
+
+        if (savingsPct >= 20) marginDetail = `Economia saudável de ${savingsPct}% das entradas`;
+        else if (savingsPct >= 0) marginDetail = `Margem positiva de ${savingsPct}% no mês`;
+        else marginDetail = `Gastos superam as entradas em ${Math.abs(savingsPct)}%`;
     }
 
-    // 4. Fôlego e contas em dia (20%)
-    const todayIso = `${formatYm(today.getFullYear(), today.getMonth() + 1)}-${String(today.getDate()).padStart(2, '0')}`;
-    const overdueCount = transactions.filter(t => t.type === 'expense' && !t.isPaid && t.paymentMethod !== 'credit_card' && String(t.date || '') < todayIso).length;
-    const buffer = Math.max(0, portfolio.bankCashBalance) + Math.max(0, portfolio.totalInvestmentsCurrent);
-    let bufferScore = overdueCount === 0 ? 85 : Math.max(25, 80 - overdueCount * 18);
-    if (buffer > 0 && expense > 0 && buffer >= expense * 3 && overdueCount === 0) bufferScore = 96;
-    const bufferDetail = overdueCount > 0 ? `${overdueCount} conta(s) em atraso` : 'Contas em dia';
+    // 4. Fôlego e contas (20%) — paridade 1:1 com FinancialHealthCalculator.kt
+    const overdueCount = transactions.filter(t =>
+        t.type === 'expense' && isTransactionOverdue(t, accountById.get(t.accountId), today)
+    ).length;
+    const liquidBuffer = round2(Math.max(0, portfolio.bankCashBalance) + Math.max(0, portfolio.totalInvestmentsCurrent));
+    const expenseBaseline = resolveMonthlyExpenseBaseline(transactions, ym, expense);
+
+    const onTimeScore = overdueCount === 0 ? 65 : overdueCount === 1 ? 42 : overdueCount === 2 ? 24 : 10;
+    const bufferMonths = expenseBaseline > 0 ? (liquidBuffer / expenseBaseline) : (liquidBuffer > 0 ? 3.0 : 0.0);
+    let bufferBonus;
+    if (bufferMonths >= 3.0) bufferBonus = 35;
+    else if (bufferMonths >= 1.0) bufferBonus = lerpDouble(bufferMonths, 1.0, 3.0, 22, 35);
+    else if (bufferMonths > 0.0) bufferBonus = lerpDouble(bufferMonths, 0.0, 1.0, 8, 22);
+    else bufferBonus = 5;
+
+    const bufferScore = Math.max(0, Math.min(100, Math.round(onTimeScore + bufferBonus)));
+    let bufferDetail;
+    if (overdueCount === 1) bufferDetail = '1 conta vencida aguardando pagamento';
+    else if (overdueCount > 1) bufferDetail = `${overdueCount} contas vencidas em aberto`;
+    else if (bufferMonths >= 1.0) bufferDetail = `Contas em dia · reserva cobre ~${Math.min(99, bufferMonths).toFixed(1).replace('.', ',')}x do mês`;
+    else if (liquidBuffer > 0) bufferDetail = 'Contas em dia · reserva em construção';
+    else bufferDetail = 'Contas em dia · sem reserva registrada';
 
     const score = Math.max(0, Math.min(100, Math.round(
         budgetScore * 0.30 + creditScore * 0.30 + marginScore * 0.20 + bufferScore * 0.20
@@ -220,7 +382,7 @@ export function evaluateFinancialHealth(
             { title: 'Ritmo da meta', score: budgetScore, weight: 30, detail: budgetDetail },
             { title: 'Pressão nos cartões', score: creditScore, weight: 30, detail: creditDetail },
             { title: 'Margem do mês', score: marginScore, weight: 20, detail: marginDetail },
-            { title: 'Contas e reserva', score: bufferScore, weight: 20, detail: bufferDetail }
+            { title: 'Fôlego e contas', score: bufferScore, weight: 20, detail: bufferDetail }
         ]
     };
 }

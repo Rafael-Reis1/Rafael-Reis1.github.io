@@ -1,13 +1,19 @@
 import { auth, googleProvider } from '../services/firebase.js';
 import { CATEGORIES, CATEGORY_NAMES, EXPENSE_COLORS, INCOME_COLORS } from '../utils/constants.js';
+import { renderCategoryBadge } from '../utils/categoryIcons.js';
 import { escapeHtml as escapeHtmlValue, debounce, todayString, tomorrowString, parseDateOnly } from '../utils/helpers.js';
 import { StatsView } from './statsView.js';
 import { HubView } from './hubView.js';
 import {
     buildPersonalCsv,
+    computeBillingCycle,
     computePortfolioSummary,
     evaluateFinancialHealth,
-    formatYm
+    formatYm,
+    fullMonthLabel,
+    isCreditCardTransaction,
+    isTransactionOverdue,
+    shortMonthLabel
 } from '../domain/planningDomain.js';
 
 const isIOSDevice = () => {
@@ -207,8 +213,9 @@ export class UIController {
             this.fm,
             (msg, type) => this.showToast(msg, type),
             {
+                statsView: this.statsView,
                 onNavigateTab: (tab) => this.switchMainTab(tab),
-                onOpenStats: () => this.statsView.open(),
+                onOpenStats: () => this.switchMainTab('health'),
                 onOpenSubscriptions: () => this.openSubsModal('expense'),
                 onOpenFixedIncomes: () => this.openSubsModal('income')
             }
@@ -288,6 +295,9 @@ export class UIController {
 
         if (this.chart || this.incomeChart) {
             this.refreshChartThemeColors();
+        }
+        if (this.statsView && typeof this.statsView.isVisible === 'function' && this.statsView.isVisible()) {
+            this.statsView.render();
         }
 
         if (showFeedback) {
@@ -570,7 +580,7 @@ export class UIController {
         }
 
         if (this.btnOpenStats) {
-            this.btnOpenStats.addEventListener('click', () => this.statsView.open());
+            this.btnOpenStats.addEventListener('click', () => this.switchMainTab('health'));
         }
 
         if (this.btnOpenHub) {
@@ -606,7 +616,7 @@ export class UIController {
         if (this.btnStatsMenu) {
             this.btnStatsMenu.addEventListener('click', () => {
                 this.userDropdown.classList.remove('active');
-                this.statsView.open();
+                this.switchMainTab('health');
             });
         }
 
@@ -825,11 +835,12 @@ export class UIController {
 
         categorySelect.innerHTML = '';
 
-        for (const [key, icon] of Object.entries(categories)) {
+        for (const key of Object.keys(categories)) {
             const label = CATEGORY_NAMES[key] || key;
             const option = document.createElement('option');
             option.value = key;
-            option.textContent = `${icon} ${label}`;
+            option.dataset.iconKey = key;
+            option.textContent = label;
             categorySelect.appendChild(option);
         }
 
@@ -991,24 +1002,60 @@ export class UIController {
         const summary = view ? view.summary : this.refreshView().summary;
         this.summary = summary;
 
-        const isFiltered = filters.startDate || filters.endDate || filters.category || filters.search || filters.status;
+        const isFiltered = filters.startDate || filters.endDate || filters.category || filters.search || filters.status || filters.type;
+        const now = new Date();
+        const currentYm = formatYm(now.getFullYear(), now.getMonth() + 1);
+        const currentMonthShort = shortMonthLabel(currentYm);
+        const portfolio = computePortfolioSummary(this.fm.accounts, this.fm.investments, this.fm.transactions, now);
+
+        const incomeLabelEl = document.getElementById('incomeLabel');
+        const expenseLabelEl = document.getElementById('expenseLabel');
 
         let displayBalance;
+        let displayIncome;
+        let displayExpense;
+
         if (isFiltered) {
             displayBalance = summary.balance;
+            displayIncome = summary.income;
+            displayExpense = summary.expense;
             this.balanceLabel.textContent = 'Resultado do Filtro';
             this.balanceLabel.title = 'Receitas menos despesas no período filtrado';
+            if (incomeLabelEl) incomeLabelEl.textContent = 'Entradas';
+            if (expenseLabelEl) expenseLabelEl.textContent = 'Despesas';
         } else {
-            displayBalance = this.fm.getBalance();
-            this.balanceLabel.textContent = 'Saldo em Caixa';
-            this.balanceLabel.title = 'Receitas recebidas menos despesas efetivamente pagas até hoje';
+            // Paridade 1:1 com Android e Relógio: Saldo em contas + Entradas/Despesas do mês atual
+            displayBalance = portfolio.bankCashBalance;
+            const monthTxs = (this.fm.transactions || []).filter(t => String(t.date || '').startsWith(currentYm));
+            displayIncome = monthTxs
+                .filter(t => t.type === 'income' && !this.fm.excludedIncomeCategories.has(t.category))
+                .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+            displayExpense = monthTxs
+                .filter(t => t.type === 'expense' && !this.fm.excludedCategories.has(t.category))
+                .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+            this.balanceLabel.textContent = 'Saldo em contas';
+            this.balanceLabel.title = 'Saldo disponível nas contas bancárias (mesma soma do Android e Relógio)';
+            if (incomeLabelEl) incomeLabelEl.textContent = `Entradas · ${currentMonthShort}`;
+            if (expenseLabelEl) expenseLabelEl.textContent = `Despesas · ${currentMonthShort}`;
         }
 
         const { futureExpenses, overdueExpenses, futureIncomes, overdueIncomes } = summary;
 
         this.balanceValue.textContent = this.formatCurrency(displayBalance);
-        this.incomeValue.textContent = this.formatCurrency(summary.income);
-        this.expenseValue.textContent = this.formatCurrency(summary.expense);
+        this.incomeValue.textContent = this.formatCurrency(displayIncome);
+        this.expenseValue.textContent = this.formatCurrency(displayExpense);
+
+        const openInvoicesCard = document.getElementById('openInvoicesCard');
+        const openInvoicesValue = document.getElementById('openInvoicesValue');
+        if (openInvoicesCard && openInvoicesValue) {
+            openInvoicesValue.textContent = this.formatCurrency(portfolio.totalOpenInvoices);
+            if (!isFiltered && portfolio.totalOpenInvoices > 0) {
+                openInvoicesCard.style.display = 'flex';
+                openInvoicesCard.onclick = () => this.switchMainTab('wallet');
+            } else {
+                openInvoicesCard.style.display = 'none';
+            }
+        }
 
         const futureElement = document.getElementById('futureValue');
         const futureCard = document.querySelector('.card.future');
@@ -1312,24 +1359,24 @@ export class UIController {
         const filterStatusContainer = this.filterStatus.closest('.form-group');
         if (filterStatusContainer) {
             const currentStatus = this.filterStatus.value;
-            this.filterStatus.innerHTML = '<option value="">🔍 Todos os status</option>';
+            this.filterStatus.innerHTML = '<option value="">Todos os status</option>';
             if (selectedType === 'income') {
                 this.filterStatus.innerHTML += `
-                    <option value="overdue">🚨 Atrasadas</option>
-                    <option value="pending">📅 A Receber</option>
-                    <option value="paid">✅ Recebidas</option>
+                    <option value="overdue">Atrasadas</option>
+                    <option value="pending">A receber</option>
+                    <option value="paid">Recebidas</option>
                 `;
             } else if (selectedType === 'expense') {
                 this.filterStatus.innerHTML += `
-                    <option value="overdue">🚨 Vencidas</option>
-                    <option value="pending">📅 A Vencer</option>
-                    <option value="paid">✅ Pagas</option>
+                    <option value="overdue">Vencidas</option>
+                    <option value="pending">A vencer</option>
+                    <option value="paid">Pagas</option>
                 `;
             } else {
                 this.filterStatus.innerHTML += `
-                    <option value="overdue">🚨 Atrasadas/Vencidas</option>
-                    <option value="pending">📅 Pendentes</option>
-                    <option value="paid">✅ Concluídas</option>
+                    <option value="overdue">Atrasadas/Vencidas</option>
+                    <option value="pending">Pendentes</option>
+                    <option value="paid">Concluídas</option>
                 `;
             }
             if (currentStatus) {
@@ -1339,7 +1386,7 @@ export class UIController {
         }
 
         const categories = this.fm.getAvailableCategories();
-        this.filterCategory.innerHTML = '<option value="">🔍 Todas as categorias</option>';
+        this.filterCategory.innerHTML = '<option value="">Todas as categorias</option>';
 
         const uniqueOptions = new Set();
 
@@ -1351,18 +1398,16 @@ export class UIController {
             if (selectedType === 'income' && !isIncome) return;
 
             let key = c;
-            let emoji = CATEGORIES.expense[c] || CATEGORIES.income[c] || '';
             let name = CATEGORY_NAMES[c] || c;
 
             if (c === 'outros' || c === 'outros_receita') {
                 key = 'outros';
-                emoji = '📦';
                 name = 'Outros';
             }
 
             if (!uniqueOptions.has(key)) {
                 uniqueOptions.add(key);
-                this.filterCategory.innerHTML += `<option value="${key}">${emoji} ${name}</option>`;
+                this.filterCategory.innerHTML += `<option value="${key}" data-icon-key="${key}">${name}</option>`;
             }
         });
 
@@ -1392,31 +1437,35 @@ export class UIController {
             now
         );
         const portfolio = computePortfolioSummary(this.fm.accounts, this.fm.investments, this.fm.transactions, now);
-        const isPrivacy = document.body.classList.contains('privacy-active');
+        const isPrivacy = document.body.classList.contains('privacy-mode');
         const fmt = (v) => isPrivacy ? 'R$ ••••' : this.hubView.brl(v);
+
+        const goalsCount = this.fm.goals.length;
+        const invCount = this.fm.investments.length;
+        const groupsCount = this.fm.sharedSpaces.length;
 
         this.hubOverviewStrip.style.display = 'grid';
         this.hubOverviewStrip.innerHTML = `
             <div class="hub-strip-card" data-open-hub-tab="health">
                 <div>
                     <div class="hub-kpi-label">Nota financeira</div>
-                    <div class="hub-kpi-value">${isPrivacy ? '••' : health.score}/100 · ${escapeHtmlValue(health.band)}</div>
-                    <div class="hub-muted">Previsão 6m & Limites</div>
+                    <div class="hub-kpi-value">${isPrivacy ? '••' : health.score}/100</div>
+                    <div class="hub-muted">${escapeHtmlValue(health.band)}</div>
                 </div>
-                <span class="hub-badge ${health.score >= 65 ? 'positive' : 'warning'}">Análise →</span>
+                <span class="hub-badge ${health.score >= 65 ? 'positive' : health.score >= 45 ? 'warning' : 'negative'}">Análise →</span>
             </div>
             <div class="hub-strip-card" data-open-hub-tab="wallet">
                 <div>
                     <div class="hub-kpi-label">Carteira (${this.fm.accounts.length})</div>
                     <div class="hub-kpi-value">${fmt(portfolio.netWorth)}</div>
-                    <div class="hub-muted">Faturas abertas: ${fmt(portfolio.totalOpenInvoices)}</div>
+                    <div class="hub-muted">Faturas: ${fmt(portfolio.totalOpenInvoices)}</div>
                 </div>
                 <span class="hub-badge">Abrir →</span>
             </div>
             <div class="hub-strip-card" data-open-hub-tab="goals">
                 <div>
                     <div class="hub-kpi-label">Metas & Investimentos</div>
-                    <div class="hub-kpi-value">${this.fm.goals.length} meta(s) · ${this.fm.investments.length} ativo(s)</div>
+                    <div class="hub-kpi-value">${goalsCount} ${goalsCount === 1 ? 'meta' : 'metas'} · ${invCount} ${invCount === 1 ? 'ativo' : 'ativos'}</div>
                     <div class="hub-muted">Investido: ${fmt(portfolio.totalInvestmentsCurrent)}</div>
                 </div>
                 <span class="hub-badge positive">Ver →</span>
@@ -1424,12 +1473,28 @@ export class UIController {
             <div class="hub-strip-card" data-open-hub-tab="groups">
                 <div>
                     <div class="hub-kpi-label">Grupos</div>
-                    <div class="hub-kpi-value">${this.fm.sharedSpaces.length} grupo(s)</div>
+                    <div class="hub-kpi-value">${groupsCount} ${groupsCount === 1 ? 'grupo' : 'grupos'}</div>
                     <div class="hub-muted">Contas conjuntas & Vaquinhas</div>
                 </div>
                 <span class="hub-badge">Abrir →</span>
             </div>
         `;
+    }
+
+    formatDayGroupHeader(dateIso, todayStr) {
+        if (!dateIso || dateIso.length < 10) return dateIso || '';
+        const [y, m, d] = dateIso.substring(0, 10).split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        const monthShort = dt.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+        const nowYear = new Date().getFullYear();
+        const datePretty = y === nowYear ? `${d} ${monthShort}` : `${d} ${monthShort} ${y}`;
+
+        if (dateIso.substring(0, 10) === todayStr) return `Hoje · ${datePretty}`;
+        const yest = new Date();
+        yest.setDate(yest.getDate() - 1);
+        const yestStr = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+        if (dateIso.substring(0, 10) === yestStr) return `Ontem · ${datePretty}`;
+        return datePretty;
     }
 
     renderTransactionsList(view = null) {
@@ -1490,90 +1555,141 @@ export class UIController {
         }
         this.btnNextPage.removeAttribute('disabled');
 
+        const now = new Date();
         const todayStr = todayString();
         const tomorrowStr = tomorrowString();
+        const accountsById = new Map((this.fm.accounts || []).map(a => [a.id, a]));
 
+        // Agrupa os lançamentos da página por dia (igual ao Extrato do Android)
+        const groups = [];
+        const groupMap = new Map();
         pageItems.forEach(t => {
-            const el = document.createElement('div');
+            const key = String(t.date || '').substring(0, 10) || 'sem-data';
+            let g = groupMap.get(key);
+            if (!g) {
+                g = { dateKey: key, items: [], net: 0 };
+                groupMap.set(key, g);
+                groups.push(g);
+            }
+            g.items.push(t);
+            const amt = Number(t.amount) || 0;
+            g.net += t.type === 'income' ? amt : -amt;
+        });
 
-            let statusClass = '';
-            if (t.isPaid) {
-                statusClass = 'paid';
-            } else {
-                if (t.date < todayStr) {
+        groups.forEach(group => {
+            const groupEl = document.createElement('div');
+            groupEl.className = 'tx-day-group';
+
+            const netPrefix = group.net > 0.005 ? '+' : group.net < -0.005 ? '−' : '';
+            const netClass = group.net > 0.005 ? 'positive' : '';
+
+            const headerEl = document.createElement('div');
+            headerEl.className = 'tx-day-header';
+            headerEl.innerHTML = `
+                <span class="tx-day-label">${this.escapeHtml(this.formatDayGroupHeader(group.dateKey, todayStr))}</span>
+                <span class="tx-day-total ${netClass}">${netPrefix}${this.formatCurrency(Math.abs(group.net))}</span>
+            `;
+            groupEl.appendChild(headerEl);
+
+            const itemsContainer = document.createElement('div');
+            itemsContainer.className = 'tx-day-items';
+
+            group.items.forEach(t => {
+                const el = document.createElement('div');
+                const account = t.accountId ? accountsById.get(t.accountId) || null : null;
+                const isCardTx = isCreditCardTransaction(t, account);
+                const overdue = isTransactionOverdue(t, account, now);
+
+                let statusClass = '';
+                if (t.isPaid) {
+                    statusClass = 'paid';
+                } else if (overdue) {
                     statusClass = 'overdue';
-                } else if (t.date === todayStr || t.date === tomorrowStr) {
+                } else if (!isCardTx && (t.date === todayStr || t.date === tomorrowStr)) {
                     statusClass = 'due-today';
                 }
-            }
-            el.className = `transaction-item ${t.type} ${statusClass}`.trim();
+                el.className = `transaction-item ${t.type} ${statusClass}`.trim();
 
-            let icon = CATEGORIES[t.type]?.[t.category];
-            if (!icon) {
-                icon = CATEGORIES.expense[t.category] || CATEGORIES.income[t.category];
-            }
-            icon = icon || (t.type === 'expense' ? '💸' : '💰');
-            const hasSeries = t.groupId;
-            const isPaid = t.isPaid === true;
-            const paidClass = isPaid ? 'checked' : '';
+                const badgeHtml = renderCategoryBadge(t.category, { size: 'md', type: t.type });
+                const hasSeries = t.groupId;
+                const isPaid = t.isPaid === true;
+                const paidClass = isPaid ? 'checked' : '';
+                const signPrefix = t.type === 'income' ? '+' : '−';
 
-            el.innerHTML = `
-                <div class="transaction-info">
-                    <div class="transaction-icon" style="background: ${this.getCategoryColorBg(t.type, t.category)}; color: ${this.getCategoryColor(t.type, t.category)}">
-                        ${icon}
+                const metaParts = [];
+                if (t.category) metaParts.push(this.getCategoryName(t.category));
+                if (account?.name) metaParts.push(account.name);
+                if (t.installmentTotal > 1 && t.installmentCurrent) {
+                    metaParts.push(`${t.installmentCurrent}/${t.installmentTotal}`);
+                }
+                if (t.subscriptionId || t.isRecurring) metaParts.push('Fixa');
+
+                const billingCycleYm = isCardTx
+                    ? ((t.billingMonth && /^\d{4}-\d{2}$/.test(String(t.billingMonth))) ? t.billingMonth : computeBillingCycle(t.date, account?.closingDay))
+                    : '';
+                const billingChip = billingCycleYm
+                    ? `<span class="tx-chip tx-chip-card">Fat. ${this.escapeHtml(fullMonthLabel(billingCycleYm))}</span>`
+                    : '';
+                const overdueChip = overdue
+                    ? `<span class="tx-chip tx-chip-overdue">Vencida</span>`
+                    : '';
+
+                el.innerHTML = `
+                    <div class="transaction-info">
+                        ${badgeHtml}
+                        <div class="transaction-details">
+                            <div class="transaction-title-row">
+                                <span class="transaction-desc" title="${this.escapeHtml(t.description)}">${this.escapeHtml(t.description)}</span>
+                                ${billingChip}
+                                ${overdueChip}
+                            </div>
+                            <div class="transaction-meta">
+                                ${this.escapeHtml(metaParts.join(' · '))}
+                            </div>
+                        </div>
                     </div>
-                    <div class="transaction-details">
-                        <div style="display: flex; align-items: center; gap: 0.5rem; min-width: 0;">
-                            <span class="transaction-desc" title="${this.escapeHtml(t.description)}">${this.escapeHtml(t.description)}</span>
-                            ${t.subscriptionId ? `
-                                <span class="subscription-badge" title="${t.type === 'income' ? 'Receita Recorrente' : 'Despesa Recorrente'}">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-                                    </svg>
-                                </span>
+                    <div class="transaction-actions">
+                        <span class="transaction-amount ${t.type}">
+                            ${signPrefix}${this.formatCurrency(t.amount)}
+                        </span>
+                        <div class="action-buttons">
+                            ${hasSeries ? `
+                            <button class="action-btn series-btn" data-action="series" data-group-id="${this.escapeHtml(t.groupId)}" title="Ver Série">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                                    <polyline points="2 17 12 22 22 17"></polyline>
+                                    <polyline points="2 12 12 17 22 12"></polyline>
+                                </svg>
+                            </button>
                             ` : ''}
-                        </div>
-                        <div class="transaction-meta">
-                            ${this.formatDate(t.date)} ${t.category ? `• ${this.getCategoryName(t.category)}` : ''} 
+                            ${!isCardTx ? `
+                            <button class="action-btn paid-btn ${paidClass}" data-action="paid" data-id="${this.escapeHtml(t.id)}" title="${isPaid ? (t.type === 'income' ? 'Marcar como não recebido' : 'Marcar como não pago') : (t.type === 'income' ? 'Marcar como recebido' : 'Marcar como pago')}">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                </svg>
+                            </button>
+                            ` : ''}
+                            <button class="action-btn edit" data-action="edit" data-id="${this.escapeHtml(t.id)}" title="Editar">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                </svg>
+                            </button>
+                            <button class="action-btn delete" data-action="delete" data-id="${this.escapeHtml(t.id)}" title="Excluir">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polyline points="3 6 5 6 21 6"></polyline>
+                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                </svg>
+                            </button>
                         </div>
                     </div>
-                </div>
-                <div class="transaction-actions">
-                    <span class="transaction-amount ${t.type}">
-                        ${this.formatCurrency(t.amount)}
-                    </span>
-                    <div class="action-buttons">
-                        ${hasSeries ? `
-                        <button class="action-btn series-btn" data-action="series" data-group-id="${this.escapeHtml(t.groupId)}" title="Ver Série">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                                <polyline points="2 17 12 22 22 17"></polyline>
-                                <polyline points="2 12 12 17 22 12"></polyline>
-                            </svg>
-                        </button>
-                        ` : ''}
-                        <button class="action-btn paid-btn ${paidClass}" data-action="paid" data-id="${this.escapeHtml(t.id)}" title="${isPaid ? (t.type === 'income' ? 'Marcar como não recebido' : 'Marcar como não pago') : (t.type === 'income' ? 'Marcar como recebido' : 'Marcar como pago')}">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <polyline points="20 6 9 17 4 12"></polyline>
-                            </svg>
-                        </button>
-                        <button class="action-btn edit" data-action="edit" data-id="${this.escapeHtml(t.id)}" title="Editar">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                            </svg>
-                        </button>
-                        <button class="action-btn delete" data-action="delete" data-id="${this.escapeHtml(t.id)}" title="Excluir">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <polyline points="3 6 5 6 21 6"></polyline>
-                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-            `;
+                `;
 
-            this.transactionsList.appendChild(el);
+                itemsContainer.appendChild(el);
+            });
+
+            groupEl.appendChild(itemsContainer);
+            this.transactionsList.appendChild(groupEl);
         });
     }
 
@@ -1759,7 +1875,7 @@ export class UIController {
         }
 
         const isQueryEmpty = !this.normalizeSearchText(query);
-        const headerLabel = isQueryEmpty ? '⏱️ Mais usados / recentes' : `✨ Sugestões encontradas (${suggestions.length})`;
+        const headerLabel = isQueryEmpty ? 'Mais usados e recentes' : `Sugestões encontradas (${suggestions.length})`;
 
         this.descAutocompleteList.innerHTML = `
             <div class="desc-autocomplete-header">
@@ -1767,12 +1883,12 @@ export class UIController {
                 <span>↑↓ Enter</span>
             </div>
             ${suggestions.map((item, idx) => {
-                const icon = CATEGORIES[item.type]?.[item.category] || CATEGORIES.expense[item.category] || CATEGORIES.income[item.category] || (item.type === 'income' ? '💰' : '💸');
+                const badgeHtml = renderCategoryBadge(item.category, { size: 'sm', type: item.type });
                 const catName = CATEGORY_NAMES[item.category] || item.category;
                 return `
                     <div class="desc-autocomplete-item" data-index="${idx}">
                         <div class="desc-autocomplete-left">
-                            <span class="desc-autocomplete-icon">${icon}</span>
+                            ${badgeHtml}
                             <span class="desc-autocomplete-text">${this.highlightAutocompleteMatch(item.description, query)}</span>
                             ${item.count > 1 ? `<span class="desc-autocomplete-freq" title="Usado ${item.count} vezes">${item.count}x</span>` : ''}
                         </div>
@@ -2100,11 +2216,11 @@ export class UIController {
             const div = document.createElement('div');
             div.className = `series-item ${statusClass}`;
 
-            const icon = CATEGORIES.expense[t.category] || CATEGORIES.income[t.category] || '📦';
+            const badgeHtml = renderCategoryBadge(t.category, { size: 'md', type: t.type });
 
             div.innerHTML = `
-            <div style="display: flex; align-items: center; flex: 1; min-width: 0; width: 100%;">
-                <span class="transaction-icon" style="margin-right: 1rem; background: ${this.getCategoryColorBg(t.type, t.category)}; color: ${this.getCategoryColor(t.type, t.category)}">${icon}</span>
+            <div style="display: flex; align-items: center; gap: 0.85rem; flex: 1; min-width: 0; width: 100%;">
+                ${badgeHtml}
                 <div class="series-item-info">
                     <span class="series-desc" title="${this.escapeHtml(t.description)}">${this.escapeHtml(t.description)}</span>
                     <span class="series-date">${this.formatDate(t.date)} • ${CATEGORY_NAMES[t.category] || t.category}</span>
@@ -2185,7 +2301,7 @@ export class UIController {
             }
 
             subscriptions.forEach(sub => {
-                const icon = CATEGORIES[this.currentSubsType || 'expense'][sub.category] || '📦';
+                const badgeHtml = renderCategoryBadge(sub.category, { size: 'md', type: this.currentSubsType || 'expense' });
                 const div = document.createElement('div');
                 const isActive = sub.active !== false;
                 div.className = `subs-item ${isActive ? '' : 'inactive'}`;
@@ -2230,7 +2346,7 @@ export class UIController {
 
                 div.innerHTML = `
                     <div class="subs-item-info">
-                        <span class="subs-icon">${icon}</span>
+                        ${badgeHtml}
                         <div class="subs-details">
                             <span class="subs-name">${this.escapeHtml(sub.name)}</span>
                             <span class="subs-meta">Dia ${sub.day} • ${CATEGORY_NAMES[sub.category] || sub.category}</span>
@@ -2329,10 +2445,11 @@ export class UIController {
         
         categorySelect.innerHTML = '';
         const cats = isExpense ? CATEGORIES.expense : CATEGORIES.income;
-        for (const [val, icon] of Object.entries(cats)) {
+        for (const val of Object.keys(cats)) {
             const opt = document.createElement('option');
             opt.value = val;
-            opt.textContent = `${icon} ${CATEGORY_NAMES[val]}`;
+            opt.dataset.iconKey = val;
+            opt.textContent = CATEGORY_NAMES[val] || val;
             categorySelect.appendChild(opt);
         }
 

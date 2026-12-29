@@ -1,5 +1,6 @@
 import { auth, db, firebase } from '../services/firebase.js';
 import { normalize, parseDateOnly, getYearMonth, todayString, tomorrowString, toDateString } from '../utils/helpers.js';
+import { isCreditCardTransaction, isTransactionOverdue } from '../domain/planningDomain.js';
 
 export class FinanceManager {
     constructor() {
@@ -608,22 +609,24 @@ export class FinanceManager {
         return '';
     }
 
-    _matchesStatus(t, status, todayStr) {
+    _matchesStatus(t, status, todayStr, account = null, today = new Date()) {
         if (!status) return true;
 
         if (status === 'paid') return t.isPaid === true;
-        if (status === 'overdue') return !t.isPaid && t.date < todayStr;
-        if (status === 'pending') return !t.isPaid && t.date >= todayStr;
+        if (status === 'overdue') return isTransactionOverdue(t, account, today);
+        if (status === 'pending') return !t.isPaid && !isTransactionOverdue(t, account, today);
 
         return true;
     }
 
     getFilteredView(filters = {}) {
+        const today = new Date();
         const todayStr = todayString();
         const searchTerms = this._searchTerms(filters);
         const effectiveEndDate = this._effectiveEndDate(filters);
         const typeFilter = filters.type || '';
         const statusFilter = filters.status || '';
+        const accountsById = new Map((this.accounts || []).map(a => [a.id, a]));
 
         const all = [];
         const visible = [];
@@ -649,11 +652,12 @@ export class FinanceManager {
             if (!t || typeof t.date !== 'string') return;
             if (t.type !== 'income' && t.type !== 'expense') return;
 
+            const account = t.accountId ? accountsById.get(t.accountId) || null : null;
             const tDate = t.date.substring(0, 10);
             const withinEndDate = !effectiveEndDate || tDate <= effectiveEndDate;
 
             if (!this._matchesCommon(t, filters, searchTerms)) return;
-            if (!this._matchesStatus(t, statusFilter, todayStr)) return;
+            if (!this._matchesStatus(t, statusFilter, todayStr, account, today)) return;
 
             const amount = Number(t.amount) || 0;
 
@@ -669,20 +673,21 @@ export class FinanceManager {
 
             if (typeFilter && t.type !== typeFilter) return;
 
+            const isCardTx = isCreditCardTransaction(t, account);
+            const overdue = isTransactionOverdue(t, account, today);
+
             if (t.isPaid !== true) {
                 if (t.type === 'expense') {
-                    if (t.date >= todayStr && countsFutureExpenses && allowsPending) {
+                    if (overdue && countsFutureExpenses && allowsOverdue) {
+                        summary.overdueExpenses += amount;
+                    } else if (!overdue && !isCardTx && t.date >= todayStr && countsFutureExpenses && allowsPending) {
                         summary.futureExpenses += amount;
                     }
-                    if (t.date < todayStr && countsFutureExpenses && allowsOverdue) {
-                        summary.overdueExpenses += amount;
-                    }
                 } else {
-                    if (t.date >= todayStr && countsFutureIncomes && allowsPending) {
-                        summary.futureIncomes += amount;
-                    }
-                    if (t.date < todayStr && countsFutureIncomes && allowsOverdue) {
+                    if (overdue && countsFutureIncomes && allowsOverdue) {
                         summary.overdueIncomes += amount;
+                    } else if (!overdue && t.date >= todayStr && countsFutureIncomes && allowsPending) {
+                        summary.futureIncomes += amount;
                     }
                 }
             }

@@ -1,4 +1,5 @@
 import { escapeHtml } from '../utils/helpers.js';
+import { renderCategoryIconSvg } from '../utils/categoryIcons.js';
 
 export class CustomSelect {
     constructor(originalSelect) {
@@ -81,7 +82,7 @@ export class CustomSelect {
     createOptionElement(option) {
         const div = document.createElement('div');
         div.classList.add('custom-option');
-        div.innerHTML = this.formatContent(option.textContent);
+        div.innerHTML = this.formatOptionContent(option);
         div.dataset.value = option.value;
 
         if (option.selected) {
@@ -120,7 +121,7 @@ export class CustomSelect {
                 textSpan.classList.add('trigger-text');
                 this.trigger.prepend(textSpan);
             }
-            textSpan.innerHTML = this.formatContent(selectedOption.textContent);
+            textSpan.innerHTML = this.formatOptionContent(selectedOption);
         }
     }
 
@@ -168,6 +169,15 @@ export class CustomSelect {
                 else el.classList.remove('selected');
             });
         });
+    }
+
+    formatOptionContent(option) {
+        const iconKey = option?.dataset?.iconKey;
+        const text = String(option?.textContent || '').trim();
+        if (iconKey) {
+            return `<span class="opt-icon select-cat-icon cat-tone-${escapeHtml(iconKey)}">${renderCategoryIconSvg(iconKey, 16)}</span><span class="opt-text">${escapeHtml(text)}</span>`;
+        }
+        return this.formatContent(text);
     }
 
     formatContent(text) {

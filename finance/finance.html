@@ -19,15 +19,15 @@
         })();
     </script>
     <link rel="stylesheet" href="../assets/libs_comuns/fonts.css?v=1611261852">
-    <link rel="stylesheet" href="style.css?v=20261227c">
-    <link rel="icon" type="image/svg+xml" href="koban-icon.svg?v=20261227c">
+    <link rel="stylesheet" href="style.css?v=20261227f">
+    <link rel="icon" type="image/svg+xml" href="koban-icon.svg?v=20261227f">
 
-    <link rel="manifest" href="manifest.json?v=20261227c">
+    <link rel="manifest" href="manifest.json?v=20261227f">
     <meta name="theme-color" content="#101417">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Koban">
-    <link rel="apple-touch-icon" href="icon-maskable.png?v=20261227c">
+    <link rel="apple-touch-icon" href="icon-maskable.png?v=20261227f">
     <meta name="mobile-web-app-capable" content="yes">
     <script src="../assets/libs_comuns/firebase/10.7.1/firebase-app-compat.js?v=1611261852"></script>
     <script src="../assets/libs_comuns/firebase/10.7.1/firebase-auth-compat.js?v=1611261852"></script>
@@ -36,7 +36,7 @@
     <link rel="stylesheet" href="../assets/libs_comuns/flatpickr/flatpickr.min.css?v=1611261852">
     <script src="../assets/libs_comuns/flatpickr/flatpickr.js?v=1611261852"></script>
     <script src="../assets/libs_comuns/flatpickr/pt.js?v=1611261852"></script>
-    <script type="module" src="app.js?v=20261227c"></script>
+    <script type="module" src="app.js?v=20261227f"></script>
 </head>
 
 <body>
@@ -50,7 +50,7 @@
                 </a>
                 <div class="brand-mark">
                     <span class="brand-badge" aria-hidden="true">
-                        <img src="koban-icon.svg?v=20261227c" alt="" width="36" height="36">
+                        <img src="koban-icon.svg?v=20261227f" alt="" width="36" height="36">
                     </span>
                     <h1>Koban</h1>
                 </div>
@@ -125,13 +125,6 @@
                     </svg>
                     <svg id="themeIconDark" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: none;">
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
-                <button id="btnOpenStats" class="btn btn-icon" title="Estatísticas detalhadas">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <line x1="18" y1="20" x2="18" y2="10"></line>
-                        <line x1="12" y1="20" x2="12" y2="4"></line>
-                        <line x1="6" y1="20" x2="6" y2="14"></line>
                     </svg>
                 </button>
                 <button id="btnPrivacy" class="btn btn-icon" title="Modo Privacidade">
@@ -281,7 +274,7 @@
                             </svg>
                         </div>
                         <div class="card-content">
-                            <span class="card-label" title="Receitas recebidas menos despesas efetivamente pagas até hoje">Saldo em Caixa</span>
+                            <span class="card-label" title="Saldo disponível nas contas bancárias">Saldo em contas</span>
                             <span class="card-value" id="balanceValue">R$ 0,00</span>
                         </div>
                     </div>
@@ -294,7 +287,7 @@
                             </svg>
                         </div>
                         <div class="card-content">
-                            <span class="card-label" id="incomeLabel">Receitas</span>
+                            <span class="card-label" id="incomeLabel">Entradas</span>
                             <span class="card-value" id="incomeValue">R$ 0,00</span>
                         </div>
                     </div>
@@ -309,6 +302,19 @@
                         <div class="card-content">
                             <span class="card-label" id="expenseLabel">Despesas</span>
                             <span class="card-value" id="expenseValue">R$ 0,00</span>
+                        </div>
+                    </div>
+                    <div class="card summary-card open-invoices" id="openInvoicesCard" style="display: none; cursor: pointer;" title="Abrir faturas na Carteira">
+                        <div class="card-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                                <line x1="2" y1="10" x2="22" y2="10"></line>
+                            </svg>
+                        </div>
+                        <div class="card-content">
+                            <span class="card-label">Faturas abertas</span>
+                            <span class="card-value" id="openInvoicesValue">R$ 0,00</span>
                         </div>
                     </div>
                     <div class="card summary-card future">
@@ -469,7 +475,7 @@
             </div>
             <div id="authContent" class="auth-content" style="display: none;">
                 <div class="login-icon">
-                    <img src="koban-icon.svg?v=20261227c" alt="Koban" width="76" height="76">
+                    <img src="koban-icon.svg?v=20261227f" alt="Koban" width="76" height="76">
                 </div>
                 <h2>Koban</h2>
                 <p>Suas contas, cartões, metas e grupos sincronizados em tempo real com o celular e o relógio.</p>
@@ -540,39 +546,39 @@
                     <div class="form-group">
                         <label for="editType">Tipo</label>
                         <select id="editType" required>
-                            <option value="expense">💸 Despesa</option>
-                            <option value="income">💰 Receita</option>
+                            <option value="expense">Despesa</option>
+                            <option value="income">Receita</option>
                         </select>
                     </div>
                     <div class="form-group">
                         <label for="editCategory">Categoria</label>
                         <select id="editCategory" required>
                             <optgroup label="Despesas">
-                                <option value="alimentacao">🍔 Alimentação</option>
-                                <option value="transporte">🚗 Transporte</option>
-                                <option value="moradia">🏠 Moradia</option>
-                                <option value="saude">💊 Saúde</option>
-                                <option value="educacao">📚 Educação</option>
-                                <option value="lazer">🎮 Lazer</option>
-                                <option value="compras">🛒 Compras</option>
-                                <option value="servicos">🔧 Serviços</option>
-                                <option value="pets">🐾 Pets/Animais</option>
-                                <option value="taxas">🏛️ Taxas e Impostos</option>
-                                <option value="doacoes">🎁 Doações/Presentes</option>
-                                <option value="outros_despesa">📦 Outros</option>
+                                <option value="alimentacao" data-icon-key="alimentacao">Alimentação</option>
+                                <option value="transporte" data-icon-key="transporte">Transporte</option>
+                                <option value="moradia" data-icon-key="moradia">Moradia</option>
+                                <option value="saude" data-icon-key="saude">Saúde</option>
+                                <option value="educacao" data-icon-key="educacao">Educação</option>
+                                <option value="lazer" data-icon-key="lazer">Lazer</option>
+                                <option value="compras" data-icon-key="compras">Compras</option>
+                                <option value="servicos" data-icon-key="servicos">Serviços</option>
+                                <option value="pets" data-icon-key="pets">Pets/Animais</option>
+                                <option value="taxas" data-icon-key="taxas">Taxas e Impostos</option>
+                                <option value="doacoes" data-icon-key="doacoes">Doações/Presentes</option>
+                                <option value="outros_despesa" data-icon-key="outros">Outros</option>
                             </optgroup>
                             <optgroup label="Receitas">
-                                <option value="salario">💵 Salário</option>
-                                <option value="bolsa">🎓 Bolsa de Estudo</option>
-                                <option value="freelance">💻 Freelance</option>
-                                <option value="investimentos">📈 Investimentos</option>
-                                <option value="presente">🎁 Presente</option>
-                                <option value="vale_refeicao">🍽️ Vale Refeição</option>
-                                <option value="vale_alimentacao">🛒 Vale Alimentação</option>
-                                <option value="cashback">🔄 Cashback</option>
-                                <option value="vendas">🛍️ Vendas/Desapegos</option>
-                                <option value="bonus">🎉 Bônus/PLR</option>
-                                <option value="outros_receita">💰 Outros</option>
+                                <option value="salario" data-icon-key="salario">Salário</option>
+                                <option value="bolsa" data-icon-key="bolsa">Bolsa de Estudo</option>
+                                <option value="freelance" data-icon-key="freelance">Freelance</option>
+                                <option value="investimentos" data-icon-key="investimentos">Investimentos</option>
+                                <option value="presente" data-icon-key="presente">Presente</option>
+                                <option value="vale_refeicao" data-icon-key="vale_refeicao">Vale Refeição</option>
+                                <option value="vale_alimentacao" data-icon-key="vale_alimentacao">Vale Alimentação</option>
+                                <option value="cashback" data-icon-key="cashback">Cashback</option>
+                                <option value="vendas" data-icon-key="vendas">Vendas/Desapegos</option>
+                                <option value="bonus" data-icon-key="bonus">Bônus/PLR</option>
+                                <option value="outros_receita" data-icon-key="outros_receita">Outros</option>
                             </optgroup>
                         </select>
                     </div>
@@ -605,24 +611,24 @@
                 <div class="form-group">
                     <label for="filterType">Tipo</label>
                     <select id="filterType">
-                        <option value="">🔍 Todos os tipos</option>
-                        <option value="income">💰 Receitas</option>
-                        <option value="expense">💸 Despesas</option>
+                        <option value="">Todos os tipos</option>
+                        <option value="income">Receitas</option>
+                        <option value="expense">Despesas</option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label for="filterCategory">Categoria</label>
                     <select id="filterCategory">
-                        <option value="">🔍 Todas as categorias</option>
+                        <option value="">Todas as categorias</option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label for="filterStatus">Status</label>
                     <select id="filterStatus">
-                        <option value="">🔍 Todos os status</option>
-                        <option value="overdue">🚨 Vencidas</option>
-                        <option value="pending">📅 A Vencer</option>
-                        <option value="paid">✅ Pagas</option>
+                        <option value="">Todos os status</option>
+                        <option value="overdue">Vencidas</option>
+                        <option value="pending">A vencer</option>
+                        <option value="paid">Pagas</option>
                     </select>
                 </div>
                 <div class="modal-actions">
@@ -766,19 +772,19 @@
                     <div class="form-group">
                         <label for="subsCategory">Categoria</label>
                         <select id="subsCategory" required>
-                            <option value="alimentacao">🍔 Alimentação</option>
-                            <option value="transporte">🚗 Transporte</option>
-                            <option value="moradia">🏠 Moradia</option>
-                            <option value="saude">💊 Saúde</option>
-                            <option value="educacao">📚 Educação</option>
-                            <option value="lazer" selected>🎬 Lazer</option>
-                            <option value="vestuario">👕 Vestuário</option>
-                            <option value="compras">🛒 Compras</option>
-                            <option value="servicos">🔧 Serviços</option>
-                            <option value="pets">🐾 Pets/Animais</option>
-                            <option value="taxas">🏛️ Taxas e Impostos</option>
-                            <option value="doacoes">🎁 Doações/Presentes</option>
-                            <option value="outros">📦 Outros</option>
+                            <option value="alimentacao" data-icon-key="alimentacao">Alimentação</option>
+                            <option value="transporte" data-icon-key="transporte">Transporte</option>
+                            <option value="moradia" data-icon-key="moradia">Moradia</option>
+                            <option value="saude" data-icon-key="saude">Saúde</option>
+                            <option value="educacao" data-icon-key="educacao">Educação</option>
+                            <option value="lazer" data-icon-key="lazer" selected>Lazer</option>
+                            <option value="vestuario" data-icon-key="vestuario">Vestuário</option>
+                            <option value="compras" data-icon-key="compras">Compras</option>
+                            <option value="servicos" data-icon-key="servicos">Serviços</option>
+                            <option value="pets" data-icon-key="pets">Pets/Animais</option>
+                            <option value="taxas" data-icon-key="taxas">Taxas e Impostos</option>
+                            <option value="doacoes" data-icon-key="doacoes">Doações/Presentes</option>
+                            <option value="outros" data-icon-key="outros">Outros</option>
                         </select>
                     </div>
                     <input type="hidden" id="subsEditId" value="">
@@ -825,18 +831,6 @@
         </div>
     </div>
 
-    <div id="statsModal" class="modal">
-        <div class="modal-content stats-modal-content">
-            <div class="modal-header">
-                <h3>Estatísticas & Análises</h3>
-                <button class="modal-close" id="closeStatsModal">&times;</button>
-            </div>
-            <div class="modal-body">
-                <div id="statsContent" class="stats-container"></div>
-            </div>
-        </div>
-    </div>
-
     <div id="hubModal" class="modal">
         <div class="modal-content hub-modal-content">
             <div class="modal-header">
@@ -860,7 +854,7 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=20261227b');
+                navigator.serviceWorker.register('sw.js?v=20261227f');
             });
         }
     </script>

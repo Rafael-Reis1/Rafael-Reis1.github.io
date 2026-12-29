@@ -11,6 +11,7 @@ import {
     evaluateCategoryBudgets,
     evaluateFinancialHealth,
     formatYm,
+    longMonthLabel,
     summarizeSavingsGoals,
     summarizeSharedSpace
 } from '../domain/planningDomain.js';
@@ -20,6 +21,7 @@ export class HubView {
         this.fm = financeManager;
         this.onToast = onToast;
         this.options = options;
+        this.statsView = options.statsView || null;
         this.modal = document.getElementById('hubModal');
         this.pageContent = document.getElementById('hubPageContent');
         this.content = this.pageContent || document.getElementById('hubContent');
@@ -157,15 +159,28 @@ export class HubView {
             });
         }
 
-        if (this.activeTab === 'health') this.content.innerHTML = this._renderHealthTab();
+        if (this.activeTab === 'health') {
+            this.content.innerHTML = this._renderHealthTab();
+            const inlineRoot = this.content.querySelector('#inlineStatsRoot');
+            if (inlineRoot && this.statsView && typeof this.statsView.mountInto === 'function') {
+                this.statsView.mountInto(inlineRoot);
+            }
+        }
         else if (this.activeTab === 'wallet') this.content.innerHTML = this._renderWalletTab();
         else if (this.activeTab === 'goals') this.content.innerHTML = this._renderGoalsAndInvestmentsTab();
         else this.content.innerHTML = this._renderGroupsTab();
     }
 
+    formatDateBr(dateIso) {
+        const parts = String(dateIso || '').substring(0, 10).split('-');
+        if (parts.length !== 3) return String(dateIso || '');
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
     _renderHealthTab() {
         const now = new Date();
         const ym = formatYm(now.getFullYear(), now.getMonth() + 1);
+        const ymLabel = longMonthLabel(ym);
         const health = evaluateFinancialHealth(
             this.fm.transactions,
             this.fm.accounts,
@@ -177,16 +192,22 @@ export class HubView {
         const forecast = computeCashFlowForecast(this.fm.transactions, this.fm.subscriptions, ym, 6, now);
         const catBudgets = evaluateCategoryBudgets(this.fm.transactions, this.fm.getCategoryBudgets(), ym, now);
         const expenseKeys = Object.keys(CATEGORIES.expense);
+        const badgeClass = health.bandKey === 'excellent'
+            ? 'positive'
+            : health.bandKey === 'good'
+                ? 'info'
+                : health.bandKey === 'attention'
+                    ? 'warning'
+                    : 'negative';
 
         return `
             <div class="hub-section">
                 <div class="hub-page-header">
                     <div>
                         <h2 class="hub-page-title">Análise</h2>
-                        <p class="hub-page-subtitle">Nota financeira, previsão de 6 meses e limites por categoria (${ym})</p>
+                        <p class="hub-page-subtitle">${escapeHtml(ymLabel)} · Nota financeira, sinais do período e previsão</p>
                     </div>
                     <div class="hub-actions-row">
-                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="open-stats">Estatísticas detalhadas</button>
                         <button type="button" class="btn btn-primary hub-btn-sm" data-hub-action="export-personal-csv">Exportar CSV</button>
                     </div>
                 </div>
@@ -194,7 +215,7 @@ export class HubView {
                 <div class="hub-card">
                     <div class="hub-card-header">
                         <h4 class="hub-card-title">Nota financeira</h4>
-                        <span class="hub-badge ${health.score >= 70 ? 'positive' : health.score >= 50 ? 'warning' : 'negative'}">${escapeHtml(health.band)}</span>
+                        <span class="hub-badge ${badgeClass}">${escapeHtml(health.band)}</span>
                     </div>
                     <div class="hub-score-row">
                         ${this._renderScoreDialSvg(health.score, health.band, health.bandKey)}
@@ -214,6 +235,8 @@ export class HubView {
                         </div>
                     </div>
                 </div>
+
+                <div id="inlineStatsRoot" class="stats-inline-root"></div>
 
                 <div class="hub-card">
                     <div class="hub-card-header">
@@ -603,7 +626,7 @@ export class HubView {
                                     <div class="hub-row-item">
                                         <div>
                                             <strong>${escapeHtml(e.description)}</strong>
-                                            <div class="hub-muted">${escapeHtml(e.date || '')} · Pago por ${escapeHtml(e.paidByName || 'Membro')}</div>
+                                            <div class="hub-muted">${escapeHtml(this.formatDateBr(e.date))} · Pago por ${escapeHtml(e.paidByName || 'Membro')}</div>
                                         </div>
                                         <div class="hub-actions-row">
                                             <strong style="color:${e.kind === 'contribution' ? 'var(--income-color)' : 'var(--expense-color)'};">

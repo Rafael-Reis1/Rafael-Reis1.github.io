@@ -231,6 +231,12 @@ a:focus-visible,
     border: 2px solid var(--primary-container);
 }
 
+.user-avatar:hover {
+    border-color: var(--primary);
+    box-shadow: none;
+    transform: scale(1.04);
+}
+
 .user-dropdown {
     top: 50px;
     width: 260px;
@@ -417,6 +423,19 @@ a:focus-visible,
     color: var(--expense-color);
 }
 
+.open-invoices .card-icon {
+    background: var(--expense-container);
+    color: var(--expense-color);
+}
+
+.open-invoices .card-value {
+    color: var(--expense-color);
+}
+
+.open-invoices:hover {
+    background: var(--surface-high);
+}
+
 .future .card-icon {
     background: var(--warning-container);
     color: var(--warning-color);
@@ -532,6 +551,7 @@ a:focus-visible,
 
 .transactions-section {
     padding: 1.35rem;
+    background: var(--surface-low);
 }
 
 .transactions-header-sticky {
@@ -591,29 +611,101 @@ a:focus-visible,
     filter: brightness(0.96);
 }
 
-/* Lista conectada (Expressive Group Cards) */
+/* Lista agrupada por dia com cards conectados (M3 Expressive — igual ao Android) */
 .transactions-list {
-    gap: 2px;
-    padding-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    padding-top: 1.05rem;
 }
 
-.transaction-item {
-    border-radius: 8px;
-    background: var(--surface);
-    border: none;
-    border-left: none !important;
-    padding: 0.9rem 1.05rem;
+.tx-day-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.tx-day-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.45rem;
     gap: 0.75rem;
 }
 
-.transactions-list .transaction-item:first-child {
+.tx-day-label {
+    font-family: var(--font-heading);
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    letter-spacing: 0.01em;
+}
+
+.tx-day-total {
+    font-family: var(--font-heading);
+    font-size: 0.82rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+
+.tx-day-total.positive {
+    color: var(--income-color);
+}
+
+.tx-day-items {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.transaction-item {
+    border-radius: 6px;
+    background: var(--surface);
+    border: none;
+    border-left: none !important;
+    padding: 0.88rem 1.05rem;
+    gap: 0.75rem;
+}
+
+.tx-day-items .transaction-item:first-child {
     border-top-left-radius: 20px;
     border-top-right-radius: 20px;
 }
 
-.transactions-list .transaction-item:last-child {
+.tx-day-items .transaction-item:last-child {
     border-bottom-left-radius: 20px;
     border-bottom-right-radius: 20px;
+}
+
+.transaction-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.tx-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.tx-chip-card {
+    background: var(--surface-highest);
+    color: var(--text-secondary);
+}
+
+.tx-chip-overdue {
+    background: var(--expense-container);
+    color: var(--expense-color);
 }
 
 .transaction-item:hover {
@@ -806,6 +898,11 @@ a:focus-visible,
     color: var(--income-color);
 }
 
+.hub-badge.info {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+}
+
 .hub-badge.negative {
     background: var(--expense-container);
     color: var(--expense-color);
@@ -924,7 +1021,9 @@ a:focus-visible,
     padding: 1.25rem 1.4rem;
 }
 
-.modal-actions {
+.modal-actions,
+#subsListView .modal-actions,
+#subsForm .modal-actions {
     background: var(--surface-low);
     border-top: 1px solid var(--outline-subtle);
     padding: 1rem 1.4rem;
@@ -959,6 +1058,7 @@ a:focus-visible,
     color: var(--text-primary);
 }
 
+.custom-options,
 .custom-select-options,
 .select-options,
 .desc-autocomplete-list {
@@ -990,39 +1090,61 @@ a:focus-visible,
     box-shadow: none !important;
 }
 
-/* --- Modal de Estatísticas Detalhadas (Light + Dark M3 Expressive) --- */
+/* --- Análises Integradas na Aba Análise (Material 3 Expressive Claro + Escuro) --- */
 
-.stats-modal-content .modal-body {
-    scrollbar-color: var(--scrollbar-thumb) transparent;
+.stats-inline-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
 }
 
 .stats-nav-bar {
-    border-bottom: 1px solid var(--outline-subtle);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0;
+    border-bottom: none;
+}
+
+.stats-filters {
+    gap: 0.4rem;
+    padding: 0;
 }
 
 .stats-chip {
-    background: var(--surface-high);
-    border: none;
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
     color: var(--text-secondary);
     border-radius: 999px;
+    padding: 0.46rem 0.95rem;
+    font-size: 0.84rem;
 }
 
 .stats-chip:hover {
-    background: var(--surface-highest);
+    background: var(--surface-high);
     color: var(--text-primary);
+    transform: none;
 }
 
 .stats-chip.active {
-    background: var(--primary);
+    background: var(--secondary-container);
     border-color: transparent;
-    color: var(--on-primary);
+    color: var(--on-secondary-container);
+    font-weight: 600;
     box-shadow: none;
 }
 
 .stats-month-stepper,
 .stats-tab-group {
-    background: var(--surface);
+    background: var(--surface-low);
     border: 1px solid var(--outline-subtle);
+    border-radius: 999px;
+    padding: 3px;
+}
+
+.stats-step-btn {
     border-radius: 999px;
 }
 
@@ -1033,33 +1155,36 @@ a:focus-visible,
     border-radius: 999px;
 }
 
-.stats-kpi-card,
-.stats-mini-card,
-.stats-section-box,
-.stats-cat-card,
-.stats-ranking-item {
-    background: var(--surface);
-    border: 1px solid var(--outline-subtle);
-    border-radius: 20px;
+.stats-summary {
+    gap: 0.85rem;
+    padding-top: 0;
+    margin-top: 0;
 }
 
-.stats-kpi-card:hover,
-.stats-mini-card:hover,
-.stats-cat-card:hover {
+.stats-kpi-card,
+.stats-kpi-card.forecast-positive,
+.stats-kpi-card.forecast-negative,
+.stats-kpi-card.highlight {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-top: 1px solid var(--outline-subtle) !important;
+    border-radius: 26px;
+    padding: 1.25rem 1.15rem;
+    align-items: flex-start;
+    text-align: left;
+}
+
+.stats-kpi-card:hover {
     background: var(--surface-high);
     border-color: var(--outline-subtle);
+    transform: none;
 }
 
-.stats-mini-card.spike-card {
-    background: var(--warning-container);
-    border-color: transparent;
-}
-
-.stats-kpi-value,
-.stats-mini-title,
-.stats-cat-amount,
-.stats-ranking-amount,
-.stats-drill-right {
+.stats-kpi-value {
+    font-family: var(--font-heading);
+    font-size: 1.55rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
     color: var(--text-primary);
 }
 
@@ -1071,9 +1196,240 @@ a:focus-visible,
     color: var(--expense-color);
 }
 
-.stats-drill-item {
+.stats-grid-extra {
+    gap: 0.85rem;
+    padding-top: 0;
+    margin-top: 0;
+}
+
+.stats-mini-card,
+.stats-mini-card.spike-card {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 22px;
+    padding: 1.05rem 1.15rem;
+    min-height: 98px;
+}
+
+.stats-mini-card:hover,
+.stats-mini-card.spike-card:hover {
     background: var(--surface-high);
+    border-color: var(--outline-subtle);
+    transform: none;
+}
+
+.stats-mini-label {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.stats-mini-title {
+    font-family: var(--font-heading);
+    font-size: 1.02rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.stats-mini-badge {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.stats-mini-badge.success {
+    color: var(--income-color);
+}
+
+.stats-mini-badge.warning {
+    color: var(--warning-color);
+}
+
+.stats-goal-card,
+.stats-section-box {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 26px;
+    padding: 1.35rem;
+}
+
+.stats-goal-card.overbudget {
+    border-color: var(--expense-color);
+}
+
+.stats-goal-stats {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.stats-goal-bar-bg {
+    background: var(--surface-highest);
+}
+
+.stats-goal-bar-fill {
+    background: var(--primary);
+    box-shadow: none;
+}
+
+.stats-goal-bar-fill.over-target {
+    background: var(--warning-color);
+}
+
+.stats-split-section {
+    border-top: 1px solid var(--outline-subtle);
+}
+
+.stats-split-bar {
+    background: var(--surface-highest);
+}
+
+.stats-split-dot.committed,
+.stats-split-fill.committed {
+    background: var(--primary);
+    box-shadow: none;
+}
+
+.stats-split-dot.variable,
+.stats-split-fill.variable {
+    background: var(--warning-color);
+    box-shadow: none;
+}
+
+.stats-runrate-box {
+    background: var(--surface);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 16px;
+    padding: 0.85rem 1rem;
+}
+
+.stats-runrate-badge {
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+}
+
+.stats-runrate-badge.neutral {
+    background: var(--surface-high);
+    color: var(--text-secondary);
+}
+
+.stats-runrate-badge.positive {
+    background: var(--income-container);
+    color: var(--income-color);
+}
+
+.stats-runrate-badge.negative {
+    background: var(--expense-container);
+    color: var(--expense-color);
+}
+
+.stats-target-pill {
+    background: var(--surface-high);
+    border: none;
+    color: var(--text-secondary);
+    border-radius: 999px;
+}
+
+.stats-target-pill.active,
+.stats-target-pill:hover {
+    background: var(--primary-container);
+    border-color: transparent;
+    color: var(--on-primary-container);
+}
+
+.stats-cat-card,
+.stats-ranking-item {
+    background: var(--surface);
+    border: none;
+    border-radius: 20px;
+}
+
+.stats-cat-card:hover,
+.stats-ranking-item:hover {
+    background: var(--surface-high);
+    border-color: transparent;
+    transform: none;
+}
+
+.stats-cat-amount,
+.stats-ranking-amount,
+.stats-drill-right {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.stats-cat-badge {
+    border-radius: 999px;
+}
+
+.stats-cat-badge.neutral {
+    background: var(--surface-high);
+    color: var(--text-secondary);
+}
+
+.stats-cat-badge.success {
+    background: var(--income-container);
+    color: var(--income-color);
+}
+
+.stats-cat-badge.danger {
+    background: var(--expense-container);
+    color: var(--expense-color);
+}
+
+.stats-cat-bar-bg {
+    background: var(--surface-highest);
+}
+
+.stats-drill-item {
+    background: var(--surface-low);
     border-radius: 10px;
+}
+
+.stats-drill-tag.fixed,
+.stats-rank-freq {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border-color: transparent;
+    border-radius: 999px;
+}
+
+.stats-rank-pos {
+    background: var(--surface-highest);
+    color: var(--text-primary);
+    border-color: transparent;
+    border-radius: 999px;
+}
+
+.stats-rank-pos.rank-1 {
+    background: var(--warning-container);
+    color: var(--warning-color);
+    border-color: transparent;
+}
+
+.stats-rank-pos.rank-2 {
+    background: var(--surface-highest);
+    color: var(--text-primary);
+    border-color: transparent;
+}
+
+.stats-rank-pos.rank-3 {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border-color: transparent;
+}
+
+.stats-drill-tag.installment {
+    background: var(--warning-container);
+    color: var(--warning-color);
+    border-radius: 999px;
+}
+
+.stats-drill-tag.future {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    border-radius: 999px;
 }
 
 .stats-target-preset-btn {
@@ -1094,6 +1450,7 @@ a:focus-visible,
     color: var(--on-primary);
 }
 
+.stats-target-custom input,
 .stats-target-custom-input {
     background: var(--surface-low);
     border-color: var(--outline-strong);
@@ -1104,6 +1461,7 @@ a:focus-visible,
     background: var(--primary-container);
     color: var(--on-primary-container);
     border-color: transparent;
+    border-radius: 999px;
 }
 
 .stats-target-apply-btn:hover {
@@ -1136,6 +1494,157 @@ a:focus-visible,
 .stats-legend-cell.level-4 {
     background: var(--primary);
     box-shadow: none;
+}
+
+/* --- Ícones de Categoria Material Rounded (paridade 1:1 com CategoryIcons.kt do Android) --- */
+
+.cat-icon-badge {
+    --cat-tint: #C0C7CD;
+    width: 40px;
+    height: 40px;
+    border-radius: 36%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--cat-tint);
+    background: color-mix(in srgb, var(--cat-tint) 18%, transparent);
+}
+
+.cat-icon-badge.cat-size-sm {
+    width: 30px;
+    height: 30px;
+}
+
+.cat-icon-badge.cat-size-lg {
+    width: 44px;
+    height: 44px;
+}
+
+.cat-svg-icon {
+    display: block;
+    flex-shrink: 0;
+}
+
+.select-cat-icon {
+    --cat-tint: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cat-tint);
+    margin-right: 0.45rem;
+    flex-shrink: 0;
+}
+
+.custom-option.selected .select-cat-icon {
+    color: var(--on-primary);
+}
+
+/* Paleta Dark (exata do CategoryIcons.kt) */
+.cat-tone-alimentacao { --cat-tint: #FFB68B; }
+.cat-tone-transporte { --cat-tint: #F6C465; }
+.cat-tone-moradia { --cat-tint: #FFB3AC; }
+.cat-tone-saude { --cat-tint: #FFAFD2; }
+.cat-tone-educacao { --cat-tint: #CFBCFF; }
+.cat-tone-lazer { --cat-tint: #F3B2FF; }
+.cat-tone-vestuario { --cat-tint: #82D3E5; }
+.cat-tone-compras { --cat-tint: #A6C8FF; }
+.cat-tone-servicos { --cat-tint: #7FD8C6; }
+.cat-tone-pets { --cat-tint: #FFB963; }
+.cat-tone-taxas { --cat-tint: #B8C8DA; }
+.cat-tone-doacoes { --cat-tint: #FFB2BE; }
+.cat-tone-outros { --cat-tint: #C0C7CD; }
+.cat-tone-salario { --cat-tint: #7DDBA9; }
+.cat-tone-freelance { --cat-tint: #BAC3FF; }
+.cat-tone-investimentos { --cat-tint: #DAB9FF; }
+.cat-tone-presente { --cat-tint: #F6C465; }
+.cat-tone-vale_refeicao { --cat-tint: #FFB68B; }
+.cat-tone-vale_alimentacao { --cat-tint: #8BD89B; }
+.cat-tone-cashback { --cat-tint: #7FD8C6; }
+.cat-tone-vendas { --cat-tint: #EBC869; }
+.cat-tone-bonus { --cat-tint: #B2D472; }
+.cat-tone-bolsa { --cat-tint: #93CCFF; }
+.cat-tone-outros_receita { --cat-tint: #C0C7CD; }
+
+/* Paleta Light (exata do CategoryIcons.kt — alto contraste sobre superfícies claras) */
+[data-theme="light"] .cat-icon-badge {
+    background: color-mix(in srgb, var(--cat-tint) 13%, transparent);
+}
+[data-theme="light"] .cat-tone-alimentacao { --cat-tint: #9E4300; }
+[data-theme="light"] .cat-tone-transporte { --cat-tint: #815600; }
+[data-theme="light"] .cat-tone-moradia { --cat-tint: #930014; }
+[data-theme="light"] .cat-tone-saude { --cat-tint: #983769; }
+[data-theme="light"] .cat-tone-educacao { --cat-tint: #5D3FD3; }
+[data-theme="light"] .cat-tone-lazer { --cat-tint: #833395; }
+[data-theme="light"] .cat-tone-vestuario { --cat-tint: #006779; }
+[data-theme="light"] .cat-tone-compras { --cat-tint: #1F5AA6; }
+[data-theme="light"] .cat-tone-servicos { --cat-tint: #006B5B; }
+[data-theme="light"] .cat-tone-pets { --cat-tint: #855300; }
+[data-theme="light"] .cat-tone-taxas { --cat-tint: #435364; }
+[data-theme="light"] .cat-tone-doacoes { --cat-tint: #9C3850; }
+[data-theme="light"] .cat-tone-outros { --cat-tint: #515B63; }
+[data-theme="light"] .cat-tone-salario { --cat-tint: #0C6B42; }
+[data-theme="light"] .cat-tone-freelance { --cat-tint: #3F4DA0; }
+[data-theme="light"] .cat-tone-investimentos { --cat-tint: #6B3FA0; }
+[data-theme="light"] .cat-tone-presente { --cat-tint: #815600; }
+[data-theme="light"] .cat-tone-vale_refeicao { --cat-tint: #9E4300; }
+[data-theme="light"] .cat-tone-vale_alimentacao { --cat-tint: #1D6B34; }
+[data-theme="light"] .cat-tone-cashback { --cat-tint: #006B5B; }
+[data-theme="light"] .cat-tone-vendas { --cat-tint: #735A00; }
+[data-theme="light"] .cat-tone-bonus { --cat-tint: #49670C; }
+[data-theme="light"] .cat-tone-bolsa { --cat-tint: #156293; }
+[data-theme="light"] .cat-tone-outros_receita { --cat-tint: #515B63; }
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) .cat-icon-badge {
+        background: color-mix(in srgb, var(--cat-tint) 13%, transparent);
+    }
+    :root:not([data-theme="dark"]) .cat-tone-alimentacao { --cat-tint: #9E4300; }
+    :root:not([data-theme="dark"]) .cat-tone-transporte { --cat-tint: #815600; }
+    :root:not([data-theme="dark"]) .cat-tone-moradia { --cat-tint: #930014; }
+    :root:not([data-theme="dark"]) .cat-tone-saude { --cat-tint: #983769; }
+    :root:not([data-theme="dark"]) .cat-tone-educacao { --cat-tint: #5D3FD3; }
+    :root:not([data-theme="dark"]) .cat-tone-lazer { --cat-tint: #833395; }
+    :root:not([data-theme="dark"]) .cat-tone-vestuario { --cat-tint: #006779; }
+    :root:not([data-theme="dark"]) .cat-tone-compras { --cat-tint: #1F5AA6; }
+    :root:not([data-theme="dark"]) .cat-tone-servicos { --cat-tint: #006B5B; }
+    :root:not([data-theme="dark"]) .cat-tone-pets { --cat-tint: #855300; }
+    :root:not([data-theme="dark"]) .cat-tone-taxas { --cat-tint: #435364; }
+    :root:not([data-theme="dark"]) .cat-tone-doacoes { --cat-tint: #9C3850; }
+    :root:not([data-theme="dark"]) .cat-tone-outros { --cat-tint: #515B63; }
+    :root:not([data-theme="dark"]) .cat-tone-salario { --cat-tint: #0C6B42; }
+    :root:not([data-theme="dark"]) .cat-tone-freelance { --cat-tint: #3F4DA0; }
+    :root:not([data-theme="dark"]) .cat-tone-investimentos { --cat-tint: #6B3FA0; }
+    :root:not([data-theme="dark"]) .cat-tone-presente { --cat-tint: #815600; }
+    :root:not([data-theme="dark"]) .cat-tone-vale_refeicao { --cat-tint: #9E4300; }
+    :root:not([data-theme="dark"]) .cat-tone-vale_alimentacao { --cat-tint: #1D6B34; }
+    :root:not([data-theme="dark"]) .cat-tone-cashback { --cat-tint: #006B5B; }
+    :root:not([data-theme="dark"]) .cat-tone-vendas { --cat-tint: #735A00; }
+    :root:not([data-theme="dark"]) .cat-tone-bonus { --cat-tint: #49670C; }
+    :root:not([data-theme="dark"]) .cat-tone-bolsa { --cat-tint: #156293; }
+    :root:not([data-theme="dark"]) .cat-tone-outros_receita { --cat-tint: #515B63; }
+}
+
+/* Lista conectada nos modais de Despesas/Receitas Fixas */
+#subsList {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+#subsList .subs-item {
+    border: none;
+    border-radius: 8px;
+}
+
+#subsList .subs-item:first-child {
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+}
+
+#subsList .subs-item:last-child {
+    border-bottom-left-radius: 20px;
+    border-bottom-right-radius: 20px;
 }
 
 .stats-heatmap-cell:hover {
@@ -1287,7 +1796,8 @@ a:focus-visible,
 
 .privacy-mode .hub-kpi-value,
 .privacy-mode .hub-dial-score,
-.privacy-mode .hub-money {
+.privacy-mode .hub-money,
+.privacy-mode .tx-day-total {
     filter: blur(8px);
     user-select: none;
 }

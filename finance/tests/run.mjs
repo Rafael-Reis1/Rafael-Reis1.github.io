@@ -14,6 +14,7 @@ import {
     computePortfolioSummary,
     evaluateCategoryBudgets,
     evaluateFinancialHealth,
+    isTransactionOverdue,
     summarizeSavingsGoals,
     summarizeSharedSpace
 } from '../js/domain/planningDomain.js';
@@ -450,6 +451,43 @@ await test('summarizeSharedSpace e CSVs geram rateio mínimo e formato PT-BR', (
     assert.ok(personalCsv.includes('Café') && personalCsv.includes('-15,50'));
     const groupCsv = buildSharedSpaceCsv(space, entries, summary);
     assert.ok(groupCsv.includes('Churrasco') && groupCsv.includes('Quem Paga'));
+});
+
+await test('isTransactionOverdue e getFilteredView respeitam vencimento da fatura do cartão', () => {
+    const card = { id: 'c1', name: 'Nubank', type: 'credit_card', creditLimit: 6000, closingDay: 25, dueDay: 5 };
+    const cardTxOpen = { id: 't1', description: 'Mercado', amount: 150, type: 'expense', category: 'alimentacao', date: '2026-12-20', isPaid: false, accountId: 'c1', paymentMethod: 'credit_card', billingMonth: '2027-01' };
+    const cardTxPastDue = { id: 't2', description: 'Antiga', amount: 80, type: 'expense', category: 'alimentacao', date: '2026-11-10', isPaid: false, accountId: 'c1', paymentMethod: 'credit_card', billingMonth: '2026-11' };
+
+    const today = new Date(2026, 11, 27);
+    assert.equal(isTransactionOverdue(cardTxOpen, card, today), false);
+    assert.equal(isTransactionOverdue(cardTxPastDue, card, today), true);
+
+    const fm = new FinanceManager();
+    fm.accounts = [card];
+    fm.transactions = [cardTxOpen];
+    const view = fm.getFilteredView({});
+    assert.equal(view.summary.overdueExpenses, 0);
+    assert.equal(view.summary.futureExpenses, 0);
+});
+
+await test('evaluateFinancialHealth tem paridade 1:1 com FinancialHealthCalculator do Android', () => {
+    const accounts = [
+        { id: 'b1', name: 'Nubank', type: 'checking', initialBalance: 1021.64, includeInTotalBalance: true },
+        { id: 'vr', name: 'Big Card', type: 'benefit', initialBalance: 0, includeInTotalBalance: false },
+        { id: 'c1', name: 'Cartão', type: 'credit_card', creditLimit: 10000, closingDay: 28, dueDay: 5 }
+    ];
+    const txs = [
+        { id: 't1', accountId: 'c1', paymentMethod: 'credit_card', billingMonth: '2027-01', type: 'expense', amount: 2159.58, isPaid: false, date: '2026-12-22', category: 'alimentacao' },
+        { id: 't2', accountId: 'c1', paymentMethod: 'credit_card', billingMonth: '2027-02', type: 'expense', amount: 4600, isPaid: false, date: '2027-01-22', category: 'compras' }
+    ];
+    const today = new Date(2026, 11, 27);
+    const health = evaluateFinancialHealth(txs, accounts, [], 80, '2026-12', today);
+    // Pilares Android: budget=60 (sem entradas c/ gasto), margin=55, buffer=80 (reserva 1021.64 / 2159.58 = 0.473 -> 65+14.6=80)
+    assert.equal(health.pillars[0].score, 60);
+    assert.equal(health.pillars[2].score, 55);
+    assert.equal(health.pillars[3].score, 80);
+    assert.equal(health.band, 'Em atenção');
+    assert.equal(health.score, 61);
 });
 
 console.log(`\n${failed === 0 ? '\u2705' : '\u274C'} ${passed} passaram, ${failed} falharam\n`);
