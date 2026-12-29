@@ -66,6 +66,95 @@ export function computeBillingCycle(dateIso, closingDay) {
     return d >= close ? stepYearMonth(baseYm, 1) : baseYm;
 }
 
+export function resolveTransactionBillingCycle(tx, closingDay) {
+    if (!tx) return '';
+    const explicit = String(tx.billingMonth || '').trim();
+    if (/^\d{4}-\d{2}$/.test(explicit)) return explicit;
+    return computeBillingCycle(tx.date, closingDay);
+}
+
+/**
+ * Agrupa todos os lançamentos de um cartão de crédito por fatura mensal (`YYYY-MM`),
+ * incluindo faturas passadas (pagas ou em aberto), a fatura atual e todas as futuras.
+ * Paridade 1:1 com PortfolioCalculator.computeCardInvoices no Android.
+ */
+export function computeCardInvoices(account, transactions = [], today = new Date()) {
+    if (!account) return [];
+    const todayYm = formatYm(today.getFullYear(), today.getMonth() + 1);
+    const todayIso = `${todayYm}-${String(today.getDate()).padStart(2, '0')}`;
+    const currentCycle = computeBillingCycle(todayIso, account.closingDay);
+    const cardTxs = transactions.filter(t => t && t.accountId === account.id);
+
+    const grouped = new Map();
+    if (currentCycle) grouped.set(currentCycle, []);
+
+    cardTxs.forEach(tx => {
+        const cycle = resolveTransactionBillingCycle(tx, account.closingDay);
+        if (!cycle) return;
+        if (!grouped.has(cycle)) grouped.set(cycle, []);
+        grouped.get(cycle).push(tx);
+    });
+
+    return Array.from(grouped.keys())
+        .sort()
+        .map(cycle => {
+            const list = (grouped.get(cycle) || []).slice().sort((a, b) => {
+                const dc = String(b.date || '').localeCompare(String(a.date || ''));
+                if (dc !== 0) return dc;
+                return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+            });
+            const expenses = list.filter(t => t.type === 'expense');
+            const credits = list.filter(t => t.type === 'income');
+
+            const totalExpenses = round2(expenses.reduce((s, t) => s + (Number(t.amount) || 0), 0));
+            const creditsAmount = round2(credits.reduce((s, t) => s + (Number(t.amount) || 0), 0));
+            const netTotal = round2(Math.max(0, totalExpenses - creditsAmount));
+
+            const openExpenses = expenses.filter(t => !t.isPaid);
+            const paidExpenses = expenses.filter(t => t.isPaid === true);
+            const rawOpen = openExpenses.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+            const openCredits = credits.filter(t => !t.isPaid).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+            const openAmount = openExpenses.length === 0 ? 0 : round2(Math.max(0, rawOpen - openCredits));
+            const paidAmount = round2(paidExpenses.reduce((s, t) => s + (Number(t.amount) || 0), 0));
+
+            const [cy, cm] = cycle.split('-').map(Number);
+            const lastDay = new Date(cy, cm, 0).getDate();
+            const dueDayNum = account.dueDay
+                ? Math.max(1, Math.min(lastDay, Number(account.dueDay)))
+                : null;
+            const dueDateIso = dueDayNum
+                ? `${formatYm(cy, cm)}-${String(dueDayNum).padStart(2, '0')}`
+                : null;
+            const effectiveDueIso = dueDateIso || `${formatYm(cy, cm)}-${String(lastDay).padStart(2, '0')}`;
+            const isOverdue = openAmount > 0 && todayIso > effectiveDueIso;
+
+            let status;
+            if (expenses.length === 0 && credits.length === 0) status = 'empty';
+            else if (openExpenses.length === 0 && totalExpenses > 0) status = 'paid';
+            else if (cycle < currentCycle && openExpenses.length > 0) status = 'closed_unpaid';
+            else if (cycle === currentCycle) status = 'open';
+            else status = 'future';
+
+            return {
+                cycle,
+                cycleKey: cycle,
+                label: fullMonthLabel(cycle),
+                longLabel: longMonthLabel(cycle),
+                dueDateIso,
+                totalExpenses,
+                creditsAmount,
+                netTotal,
+                openAmount,
+                paidAmount,
+                status,
+                isOverdue,
+                transactions: list,
+                openTransactionIds: openExpenses.map(t => t.id),
+                allExpenseIds: expenses.map(t => t.id)
+            };
+        });
+}
+
 export function isCreditCardTransaction(tx, account = null) {
     if (!tx) return false;
     return account?.type === 'credit_card' ||
@@ -82,9 +171,7 @@ export function isTransactionOverdue(tx, account = null, today = new Date()) {
     if (!tx || tx.isPaid === true) return false;
     const todayIso = `${formatYm(today.getFullYear(), today.getMonth() + 1)}-${String(today.getDate()).padStart(2, '0')}`;
     if (isCreditCardTransaction(tx, account)) {
-        const cycle = (tx.billingMonth && /^\d{4}-\d{2}$/.test(String(tx.billingMonth).trim()))
-            ? String(tx.billingMonth).trim()
-            : computeBillingCycle(tx.date, account?.closingDay);
+        const cycle = resolveTransactionBillingCycle(tx, account?.closingDay);
         if (!cycle) return false;
         const [cy, cm] = cycle.split('-').map(Number);
         const lastDay = new Date(cy, cm, 0).getDate();
@@ -109,22 +196,45 @@ export function computePortfolioSummary(accounts = [], investments = [], transac
             if (acc.type === 'credit_card') {
                 const openCycle = computeBillingCycle(todayIso, acc.closingDay);
                 let openInvoice = 0;
+                let openCredits = 0;
                 let usedLimit = 0;
                 let futureCommitted = 0;
+                let currentCycleExpenses = 0;
+                let currentCycleCredits = 0;
+                const openIds = [];
+
                 accTxs.forEach(tx => {
-                    if (tx.type !== 'expense' || tx.isPaid) return;
                     const amt = Number(tx.amount) || 0;
+                    const cycle = resolveTransactionBillingCycle(tx, acc.closingDay) || String(tx.date || '').slice(0, 7);
+                    if (cycle === openCycle) {
+                        if (tx.type === 'expense') currentCycleExpenses += amt;
+                        else if (tx.type === 'income') currentCycleCredits += amt;
+                    }
+                    if (tx.isPaid) return;
+                    if (tx.type === 'income') {
+                        if (cycle <= openCycle) openCredits += amt;
+                        return;
+                    }
+                    if (tx.type !== 'expense') return;
                     usedLimit += amt;
-                    const cycle = tx.billingMonth || computeBillingCycle(tx.date, acc.closingDay);
-                    if (cycle <= openCycle) openInvoice += amt;
-                    else futureCommitted += amt;
+                    if (cycle <= openCycle) {
+                        openInvoice += amt;
+                        openIds.push(tx.id);
+                    } else {
+                        futureCommitted += amt;
+                    }
                 });
+                const openInvoiceNet = openIds.length === 0 ? 0 : round2(Math.max(0, openInvoice - openCredits));
+                const currentCycleTotal = round2(Math.max(0, currentCycleExpenses - currentCycleCredits));
                 const creditLimit = Number(acc.creditLimit) || 0;
                 const availableLimit = creditLimit > 0 ? Math.max(0, creditLimit - usedLimit) : 0;
                 return {
                     account: acc,
                     currentBalance: 0,
-                    openInvoiceAmount: round2(openInvoice),
+                    openInvoiceAmount: openInvoiceNet,
+                    openInvoiceTransactionIds: openIds,
+                    currentCycleTotalAmount: currentCycleTotal,
+                    currentCycleIsPaid: currentCycleTotal > 0 && openInvoiceNet === 0,
                     usedCreditLimit: round2(usedLimit),
                     futureCommittedAmount: round2(futureCommitted),
                     availableLimit: round2(availableLimit),
@@ -148,6 +258,9 @@ export function computePortfolioSummary(accounts = [], investments = [], transac
                 account: acc,
                 currentBalance,
                 openInvoiceAmount: 0,
+                openInvoiceTransactionIds: [],
+                currentCycleTotalAmount: 0,
+                currentCycleIsPaid: false,
                 usedCreditLimit: 0,
                 futureCommittedAmount: 0,
                 availableLimit: 0,
@@ -170,6 +283,12 @@ export function computePortfolioSummary(accounts = [], investments = [], transac
     const includedAccountsBalance = accountSummaries
         .filter(s => s.account.type !== 'credit_card' && s.account.includeInTotalBalance !== false)
         .reduce((sum, s) => sum + s.currentBalance, 0);
+
+    const benefitBalance = round2(
+        accountSummaries
+            .filter(s => s.account.type === 'benefit')
+            .reduce((sum, s) => sum + s.currentBalance, 0)
+    );
 
     const bankCashBalance = round2(includedAccountsBalance + unlinkedBalance);
     const totalOpenInvoices = round2(
@@ -198,6 +317,7 @@ export function computePortfolioSummary(accounts = [], investments = [], transac
     return {
         accountSummaries,
         bankCashBalance,
+        benefitBalance,
         totalOpenInvoices,
         totalCreditLimit,
         totalCreditUsed,

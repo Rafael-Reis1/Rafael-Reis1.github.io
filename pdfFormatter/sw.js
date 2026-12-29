@@ -1,19 +1,19 @@
-const CACHE_NAME = 'pdf-booklet-?v=1611261852';
+const CACHE_NAME = 'pdf-booklet-?v=2912260410';
 const urlsToCache = [
     './pdfFormater.html',
-    './style.css?v=1611261852',
-    './booklet-core.js?v=1611261852',
-    './app.js?v=1611261852',
-    '../style.css?v=1611261852',
-    './manifest.json?v=1611261852',
+    './style.css?v=2912260410',
+    './booklet-core.js?v=2912260410',
+    './app.js?v=2912260410',
+    '../style.css?v=2912260410',
+    './manifest.json?v=2912260410',
     '../imgs/arrow_back_white.webp',
-    '../favicon.svg?v=1611261852',
+    '../favicon.svg?v=2912260410',
     '../Leitor-logs-totvs-fluig/assets/upload.webp',
     '../Leitor-logs-totvs-fluig/assets/upload_blue.webp',
-    './lib/pdf.min.js?v=1611261852',
+    './lib/pdf.min.js?v=2912260410',
     './lib/pdf.worker.min.js',
-    './lib/pdf-lib.min.js?v=1611261852',
-    '../assets/libs_comuns/fonts.css?v=1611261852'
+    './lib/pdf-lib.min.js?v=2912260410',
+    '../assets/libs_comuns/fonts.css?v=2912260410'
 ];
 
 self.addEventListener('install', event => {

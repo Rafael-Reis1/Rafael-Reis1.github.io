@@ -5,6 +5,7 @@ import { escapeHtml as escapeHtmlValue, debounce, todayString, tomorrowString, p
 import { StatsView } from './statsView.js';
 import { HubView } from './hubView.js';
 import {
+    ACCOUNT_TYPE_LABELS,
     buildPersonalCsv,
     computeBillingCycle,
     computePortfolioSummary,
@@ -13,7 +14,9 @@ import {
     fullMonthLabel,
     isCreditCardTransaction,
     isTransactionOverdue,
-    shortMonthLabel
+    longMonthLabel,
+    shortMonthLabel,
+    stepYearMonth
 } from '../domain/planningDomain.js';
 
 const isIOSDevice = () => {
@@ -64,11 +67,15 @@ export class UIController {
     constructor(financeManager) {
         this.fm = financeManager;
         this.chart = null;
+        const initNow = new Date();
+        this.overviewScope = 'month'; // 'month' | 'all'
+        this.overviewYm = formatYm(initNow.getFullYear(), initNow.getMonth() + 1);
         this.currentFilters = {
             startDate: '',
             endDate: '',
             type: '',
             category: '',
+            accountId: '',
             status: '',
             search: ''
         };
@@ -135,7 +142,24 @@ export class UIController {
         this.filterEndDate = document.getElementById('filterEndDate');
         this.filterType = document.getElementById('filterType');
         this.filterCategory = document.getElementById('filterCategory');
+        this.filterAccount = document.getElementById('filterAccount');
         this.filterStatus = document.getElementById('filterStatus');
+
+        this.overviewMonthBar = document.getElementById('overviewMonthBar');
+        this.overviewMonthLabel = document.getElementById('overviewMonthLabel');
+        this.btnOverviewPrevMonth = document.getElementById('btnOverviewPrevMonth');
+        this.btnOverviewNextMonth = document.getElementById('btnOverviewNextMonth');
+        this.btnOverviewScopeMonth = document.getElementById('btnOverviewScopeMonth');
+        this.btnOverviewScopeAll = document.getElementById('btnOverviewScopeAll');
+
+        this.editAccount = document.getElementById('editAccount');
+        this.editIsPaid = document.getElementById('editIsPaid');
+        this.editIsPaidGroup = document.getElementById('editIsPaidGroup');
+        this.editIsPaidLabel = document.getElementById('editIsPaidLabel');
+        this.editCardPaidHint = document.getElementById('editCardPaidHint');
+        this.editSharedSpace = document.getElementById('editSharedSpace');
+        this.editSharedSpaceGroup = document.getElementById('editSharedSpaceGroup');
+        this.subsAccount = document.getElementById('subsAccount');
         this.btnClearFilters = document.getElementById('btnClearFilters');
         this.btnApplyFilters = document.getElementById('btnApplyFilters');
         this.closeFilterModal = document.getElementById('closeFilterModal');
@@ -217,7 +241,14 @@ export class UIController {
                 onNavigateTab: (tab) => this.switchMainTab(tab),
                 onOpenStats: () => this.switchMainTab('health'),
                 onOpenSubscriptions: () => this.openSubsModal('expense'),
-                onOpenFixedIncomes: () => this.openSubsModal('income')
+                onOpenFixedIncomes: () => this.openSubsModal('income'),
+                onDataChanged: () => this.render(),
+                onFilterAccountTransactions: (accountId) => {
+                    this.currentFilters.accountId = accountId || '';
+                    this.currentPage = 1;
+                    this.switchMainTab('overview');
+                    this.render();
+                }
             }
         );
         this.fm.onPortfolioUpdateCallback = () => {
@@ -519,6 +550,7 @@ export class UIController {
                 endDate: '',
                 type: '',
                 category: '',
+                accountId: '',
                 status: '',
                 search: this.currentFilters.search
             };
@@ -531,6 +563,10 @@ export class UIController {
 
             this.filterType.dispatchEvent(new Event('change', { bubbles: true }));
             this.filterCategory.dispatchEvent(new Event('change', { bubbles: true }));
+            if (this.filterAccount) {
+                this.filterAccount.value = '';
+                this.filterAccount.dispatchEvent(new Event('change', { bubbles: true }));
+            }
             this.filterStatus.dispatchEvent(new Event('change', { bubbles: true }));
 
             this.updateFilterOptions();
@@ -544,12 +580,44 @@ export class UIController {
             this.currentFilters.endDate = this.filterEndDate.value;
             this.currentFilters.type = this.filterType.value;
             this.currentFilters.category = this.filterCategory.value;
+            this.currentFilters.accountId = this.filterAccount ? this.filterAccount.value : '';
             this.currentFilters.status = this.filterStatus.value;
 
             this.currentPage = 1;
             this.closeModal(this.filterModal, true);
             this.render();
         });
+
+        if (this.btnOverviewPrevMonth) {
+            this.btnOverviewPrevMonth.addEventListener('click', () => {
+                this.overviewScope = 'month';
+                this.overviewYm = stepYearMonth(this.overviewYm, -1);
+                this.currentPage = 1;
+                this.render();
+            });
+        }
+        if (this.btnOverviewNextMonth) {
+            this.btnOverviewNextMonth.addEventListener('click', () => {
+                this.overviewScope = 'month';
+                this.overviewYm = stepYearMonth(this.overviewYm, 1);
+                this.currentPage = 1;
+                this.render();
+            });
+        }
+        if (this.btnOverviewScopeMonth) {
+            this.btnOverviewScopeMonth.addEventListener('click', () => {
+                this.overviewScope = 'month';
+                this.currentPage = 1;
+                this.render();
+            });
+        }
+        if (this.btnOverviewScopeAll) {
+            this.btnOverviewScopeAll.addEventListener('click', () => {
+                this.overviewScope = 'all';
+                this.currentPage = 1;
+                this.render();
+            });
+        }
 
         this.filterType.addEventListener('change', () => {
             this.updateFilterOptions();
@@ -625,7 +693,13 @@ export class UIController {
         document.getElementById('closeEditModal').addEventListener('click', () => this.closeModal(this.editModal));
         document.getElementById('cancelEdit').addEventListener('click', () => this.closeModal(this.editModal));
         this.editForm.addEventListener('submit', (e) => this.handleFormSubmit(e));
-        document.getElementById('editType').addEventListener('change', () => this.updateEditCategoryOptions());
+        document.getElementById('editType').addEventListener('change', () => {
+            this.updateEditCategoryOptions();
+            this.syncEditAccountPaidUi();
+        });
+        if (this.editAccount) {
+            this.editAccount.addEventListener('change', () => this.syncEditAccountPaidUi(true));
+        }
 
         const recurringCheckbox = document.getElementById('isRecurring');
         const recurringOptions = document.getElementById('recurringOptions');
@@ -757,7 +831,8 @@ export class UIController {
                 amount: amount,
                 day: day,
                 category: document.getElementById('subsCategory').value,
-                type: this.currentSubsType || 'expense'
+                type: this.currentSubsType || 'expense',
+                accountId: this.subsAccount ? (this.subsAccount.value || null) : null
             };
 
             const isExpense = this.currentSubsType === 'expense';
@@ -850,14 +925,115 @@ export class UIController {
     }
 
     buildFilters() {
+        const hasManualDates = Boolean(this.currentFilters.startDate || this.currentFilters.endDate);
+        let startDate = this.currentFilters.startDate || null;
+        let endDate = this.currentFilters.endDate || null;
+
+        if (!hasManualDates && this.overviewScope === 'month' && this.overviewYm) {
+            const [y, m] = this.overviewYm.split('-').map(Number);
+            const lastDay = new Date(y, m, 0).getDate();
+            startDate = `${this.overviewYm}-01`;
+            endDate = `${this.overviewYm}-${String(lastDay).padStart(2, '0')}`;
+        }
+
         return {
-            startDate: this.currentFilters.startDate || null,
-            endDate: this.currentFilters.endDate || null,
+            startDate,
+            endDate,
             type: this.currentFilters.type || null,
             category: this.currentFilters.category || null,
+            accountId: this.currentFilters.accountId || null,
             status: this.currentFilters.status || null,
             search: this.currentFilters.search || null
         };
+    }
+
+    populateAccountSelect(selectEl, selectedValue = '', options = {}) {
+        if (!selectEl) return;
+        const {
+            emptyLabel = 'Sem conta vinculada',
+            includeUnlinkedOption = false
+        } = options;
+        const active = (this.fm.accounts || [])
+            .filter(a => !a.archived)
+            .slice()
+            .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
+
+        selectEl.innerHTML = '';
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = emptyLabel;
+        selectEl.appendChild(defaultOpt);
+
+        active.forEach(acc => {
+            const opt = document.createElement('option');
+            opt.value = acc.id;
+            const kindLabel = acc.type === 'credit_card'
+                ? 'Cartão'
+                : acc.type === 'benefit'
+                    ? 'Benefício'
+                    : (ACCOUNT_TYPE_LABELS[acc.type] || 'Conta');
+            opt.textContent = `${acc.name} (${kindLabel})`;
+            selectEl.appendChild(opt);
+        });
+
+        if (includeUnlinkedOption) {
+            const noneOpt = document.createElement('option');
+            noneOpt.value = '__none__';
+            noneOpt.textContent = 'Sem conta vinculada';
+            selectEl.appendChild(noneOpt);
+        }
+
+        const exists = Array.from(selectEl.options).some(o => o.value === selectedValue);
+        selectEl.value = exists ? selectedValue : '';
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    populateSharedSpaceSelect(selectedValue = '') {
+        if (!this.editSharedSpace || !this.editSharedSpaceGroup) return;
+        const spaces = this.fm.sharedSpaces || [];
+        if (this.isEditing || spaces.length === 0) {
+            this.editSharedSpaceGroup.style.display = 'none';
+            this.editSharedSpace.value = '';
+            return;
+        }
+        this.editSharedSpaceGroup.style.display = 'block';
+        this.editSharedSpace.innerHTML = '<option value="">Apenas pessoal</option>';
+        spaces.forEach(sp => {
+            const opt = document.createElement('option');
+            opt.value = sp.id;
+            opt.textContent = sp.name;
+            this.editSharedSpace.appendChild(opt);
+        });
+        const exists = Array.from(this.editSharedSpace.options).some(o => o.value === selectedValue);
+        this.editSharedSpace.value = exists ? selectedValue : '';
+        this.editSharedSpace.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    syncEditAccountPaidUi(autoLinkSpace = false) {
+        const type = document.getElementById('editType')?.value || 'expense';
+        if (this.editIsPaidLabel) {
+            this.editIsPaidLabel.textContent = type === 'income' ? 'Já recebido' : 'Já pago';
+        }
+        const accId = this.editAccount ? this.editAccount.value : '';
+        const acc = accId ? (this.fm.accounts || []).find(a => a.id === accId) || null : null;
+        const isCard = acc?.type === 'credit_card';
+
+        if (this.editIsPaidGroup) {
+            this.editIsPaidGroup.style.display = isCard ? 'none' : 'flex';
+        }
+        if (this.editCardPaidHint) {
+            this.editCardPaidHint.style.display = isCard ? 'block' : 'none';
+        }
+        if (isCard && this.editIsPaid) {
+            this.editIsPaid.checked = false;
+        }
+        if (autoLinkSpace && !this.isEditing && acc?.linkedSharedSpaceId && this.editSharedSpace) {
+            const exists = Array.from(this.editSharedSpace.options).some(o => o.value === acc.linkedSharedSpaceId);
+            if (exists) {
+                this.editSharedSpace.value = acc.linkedSharedSpaceId;
+                this.editSharedSpace.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
     }
 
     refreshView() {
@@ -926,6 +1102,14 @@ export class UIController {
             const name = CATEGORY_NAMES[this.currentFilters.category] || this.currentFilters.category;
             filters.push({ key: 'category', label: name });
         }
+        if (this.currentFilters.accountId) {
+            let accLabel = 'Sem conta';
+            if (this.currentFilters.accountId !== '__none__') {
+                const found = (this.fm.accounts || []).find(a => a.id === this.currentFilters.accountId);
+                accLabel = found ? found.name : 'Conta';
+            }
+            filters.push({ key: 'accountId', label: `Conta: ${accLabel}` });
+        }
         if (this.currentFilters.status) {
             let label = this.currentFilters.status;
             const type = this.currentFilters.type;
@@ -991,6 +1175,10 @@ export class UIController {
             this.filterCategory.value = '';
             this.filterCategory.dispatchEvent(new Event('change', { bubbles: true }));
         }
+        if (key === 'accountId' && this.filterAccount) {
+            this.filterAccount.value = '';
+            this.filterAccount.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         if (key === 'search') this.searchInput.value = '';
 
         this.currentPage = 1;
@@ -1002,11 +1190,34 @@ export class UIController {
         const summary = view ? view.summary : this.refreshView().summary;
         this.summary = summary;
 
-        const isFiltered = filters.startDate || filters.endDate || filters.category || filters.search || filters.status || filters.type;
+        const hasManualDates = Boolean(this.currentFilters.startDate || this.currentFilters.endDate);
+        const isFiltered = Boolean(
+            hasManualDates ||
+            this.currentFilters.category ||
+            this.currentFilters.accountId ||
+            this.currentFilters.search ||
+            this.currentFilters.status ||
+            this.currentFilters.type
+        );
         const now = new Date();
-        const currentYm = formatYm(now.getFullYear(), now.getMonth() + 1);
-        const currentMonthShort = shortMonthLabel(currentYm);
+        const activeYm = this.overviewYm || formatYm(now.getFullYear(), now.getMonth() + 1);
+        const activeMonthShort = shortMonthLabel(activeYm);
         const portfolio = computePortfolioSummary(this.fm.accounts, this.fm.investments, this.fm.transactions, now);
+
+        if (this.overviewMonthLabel) {
+            this.overviewMonthLabel.textContent = hasManualDates
+                ? 'Período personalizado'
+                : this.overviewScope === 'month'
+                    ? longMonthLabel(activeYm)
+                    : 'Todo o período';
+        }
+        if (this.btnOverviewScopeMonth && this.btnOverviewScopeAll) {
+            this.btnOverviewScopeMonth.classList.toggle('active', !hasManualDates && this.overviewScope === 'month');
+            this.btnOverviewScopeAll.classList.toggle('active', !hasManualDates && this.overviewScope === 'all');
+        }
+        if (this.overviewMonthBar) {
+            this.overviewMonthBar.classList.toggle('has-manual-dates', hasManualDates);
+        }
 
         const incomeLabelEl = document.getElementById('incomeLabel');
         const expenseLabelEl = document.getElementById('expenseLabel');
@@ -1024,19 +1235,22 @@ export class UIController {
             if (incomeLabelEl) incomeLabelEl.textContent = 'Entradas';
             if (expenseLabelEl) expenseLabelEl.textContent = 'Despesas';
         } else {
-            // Paridade 1:1 com Android e Relógio: Saldo em contas + Entradas/Despesas do mês atual
+            // Paridade 1:1 com Android e Relógio: Saldo em contas + Entradas/Despesas alinhados com os gráficos e lista
             displayBalance = portfolio.bankCashBalance;
-            const monthTxs = (this.fm.transactions || []).filter(t => String(t.date || '').startsWith(currentYm));
-            displayIncome = monthTxs
-                .filter(t => t.type === 'income' && !this.fm.excludedIncomeCategories.has(t.category))
-                .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-            displayExpense = monthTxs
-                .filter(t => t.type === 'expense' && !this.fm.excludedCategories.has(t.category))
-                .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+            displayIncome = summary.income;
+            displayExpense = summary.expense;
             this.balanceLabel.textContent = 'Saldo em contas';
             this.balanceLabel.title = 'Saldo disponível nas contas bancárias (mesma soma do Android e Relógio)';
-            if (incomeLabelEl) incomeLabelEl.textContent = `Entradas · ${currentMonthShort}`;
-            if (expenseLabelEl) expenseLabelEl.textContent = `Despesas · ${currentMonthShort}`;
+            if (incomeLabelEl) {
+                incomeLabelEl.textContent = this.overviewScope === 'month'
+                    ? `Entradas · ${activeMonthShort}`
+                    : 'Entradas';
+            }
+            if (expenseLabelEl) {
+                expenseLabelEl.textContent = this.overviewScope === 'month'
+                    ? `Despesas · ${activeMonthShort}`
+                    : 'Despesas';
+            }
         }
 
         const { futureExpenses, overdueExpenses, futureIncomes, overdueIncomes } = summary;
@@ -1123,8 +1337,12 @@ export class UIController {
             this.chartCanvas.style.display = 'none';
             this.noChartData.style.display = 'block';
 
-            const hasFilter = this.currentFilters.startDate || this.currentFilters.endDate || this.currentFilters.type || this.currentFilters.category || this.currentFilters.status || this.currentFilters.search;
-            this.noChartData.textContent = hasFilter ? 'Sem dados para o filtro selecionado' : 'Adicione despesas para ver o gráfico';
+            const hasFilter = this.currentFilters.startDate || this.currentFilters.endDate || this.currentFilters.type || this.currentFilters.category || this.currentFilters.accountId || this.currentFilters.status || this.currentFilters.search;
+            this.noChartData.textContent = hasFilter
+                ? 'Sem dados para o filtro selecionado'
+                : this.overviewScope === 'month'
+                    ? 'Sem despesas neste mês'
+                    : 'Adicione despesas para ver o gráfico';
             return;
         }
 
@@ -1245,8 +1463,12 @@ export class UIController {
             this.incomeChartCanvas.style.display = 'none';
             this.noIncomeData.style.display = 'block';
 
-            const hasFilter = this.currentFilters.startDate || this.currentFilters.endDate || this.currentFilters.type || this.currentFilters.category || this.currentFilters.status || this.currentFilters.search;
-            this.noIncomeData.textContent = hasFilter ? 'Sem dados para o filtro selecionado' : 'Adicione receitas para ver o gráfico';
+            const hasFilter = this.currentFilters.startDate || this.currentFilters.endDate || this.currentFilters.type || this.currentFilters.category || this.currentFilters.accountId || this.currentFilters.status || this.currentFilters.search;
+            this.noIncomeData.textContent = hasFilter
+                ? 'Sem dados para o filtro selecionado'
+                : this.overviewScope === 'month'
+                    ? 'Sem receitas neste mês'
+                    : 'Adicione receitas para ver o gráfico';
             return;
         }
 
@@ -1414,6 +1636,13 @@ export class UIController {
         if (previousCategory && uniqueOptions.has(previousCategory)) {
             this.filterCategory.value = previousCategory;
         }
+
+        if (this.filterAccount) {
+            this.populateAccountSelect(this.filterAccount, this.currentFilters.accountId || this.filterAccount.value || '', {
+                emptyLabel: 'Todas as contas',
+                includeUnlinkedOption: true
+            });
+        }
     }
 
     renderHubOverviewStrip() {
@@ -1427,7 +1656,9 @@ export class UIController {
             return;
         }
         const now = new Date();
-        const ym = formatYm(now.getFullYear(), now.getMonth() + 1);
+        const ym = this.overviewScope === 'month' && this.overviewYm
+            ? this.overviewYm
+            : formatYm(now.getFullYear(), now.getMonth() + 1);
         const health = evaluateFinancialHealth(
             this.fm.transactions,
             this.fm.accounts,
@@ -1716,6 +1947,11 @@ export class UIController {
         this.filterCategory.value = this.currentFilters.category;
         this.filterCategory.dispatchEvent(new Event('change', { bubbles: true }));
 
+        if (this.filterAccount) {
+            this.filterAccount.value = this.currentFilters.accountId || '';
+            this.filterAccount.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
         this.filterStatus.value = this.currentFilters.status;
         this.filterStatus.dispatchEvent(new Event('change', { bubbles: true }));
 
@@ -1745,6 +1981,12 @@ export class UIController {
         document.getElementById('recurringInstallments').value = '';
 
         this.updateEditCategoryOptions();
+        this.populateAccountSelect(this.editAccount, this.currentFilters.accountId && this.currentFilters.accountId !== '__none__' ? this.currentFilters.accountId : '', {
+            emptyLabel: 'Sem conta vinculada'
+        });
+        if (this.editIsPaid) this.editIsPaid.checked = true;
+        this.populateSharedSpaceSelect('');
+        this.syncEditAccountPaidUi(true);
         this.setDefaultDate();
         this.closeDescAutocomplete();
 
@@ -1777,6 +2019,12 @@ export class UIController {
 
         this.updateEditCategoryOptions(t.category);
         document.getElementById('editCategory').dispatchEvent(new Event('change', { bubbles: true }));
+        this.populateAccountSelect(this.editAccount, t.accountId || '', {
+            emptyLabel: 'Sem conta vinculada'
+        });
+        if (this.editIsPaid) this.editIsPaid.checked = t.isPaid === true;
+        this.populateSharedSpaceSelect('');
+        this.syncEditAccountPaidUi(false);
         this.closeDescAutocomplete();
 
         this.editModal.style.zIndex = '1010';
@@ -1808,6 +2056,7 @@ export class UIController {
                     norm: key,
                     type: t.type || 'expense',
                     category: t.category || 'outros',
+                    accountId: t.accountId || '',
                     lastAmount: Number(t.amount) || 0,
                     lastDate: t.date || '',
                     count: 1
@@ -1946,6 +2195,13 @@ export class UIController {
             catSelect.value = item.category;
             catSelect.dispatchEvent(new Event('change', { bubbles: true }));
         }
+        if (this.editAccount && item.accountId) {
+            const exists = Array.from(this.editAccount.options).some(o => o.value === item.accountId);
+            if (exists) {
+                this.editAccount.value = item.accountId;
+                this.editAccount.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
 
         this.closeDescAutocomplete();
 
@@ -2023,13 +2279,23 @@ export class UIController {
             return;
         }
 
+        const selectedAccountId = this.editAccount ? (this.editAccount.value || null) : null;
+        const selectedAccount = selectedAccountId
+            ? (this.fm.accounts || []).find(a => a.id === selectedAccountId) || null
+            : null;
+        const isCardAccount = selectedAccount?.type === 'credit_card';
+
         const data = {
             description: document.getElementById('editDescription').value.trim(),
             amount: parseAmount,
             date: document.getElementById('editDate').value,
             type: document.getElementById('editType').value,
-            category: document.getElementById('editCategory').value
+            category: document.getElementById('editCategory').value,
+            accountId: selectedAccountId
         };
+        if (!isCardAccount && this.editIsPaid) {
+            data.isPaid = this.editIsPaid.checked === true;
+        }
 
         const isRecurring = document.getElementById('isRecurring').checked;
         if (isRecurring && !this.isEditing) {
@@ -2064,6 +2330,18 @@ export class UIController {
             }
         } else {
             this.fm.add(data, syncErrorCallback, offlineCallback);
+            const sharedSpaceId = this.editSharedSpace && this.editSharedSpaceGroup?.style.display !== 'none'
+                ? this.editSharedSpace.value
+                : '';
+            if (sharedSpaceId) {
+                this.fm.mirrorTransactionToSharedSpace(sharedSpaceId, {
+                    description: data.description,
+                    amount: data.amount,
+                    date: data.date,
+                    type: data.type,
+                    category: data.category
+                }).catch(() => {});
+            }
             this.showToast(data.installments ? 'Parcelas geradas com sucesso!' : 'Transação adicionada!', 'success');
         }
 
@@ -2196,43 +2474,52 @@ export class UIController {
             });
         }
 
+        const now = new Date();
         const todayStr = todayString();
         const tomorrowStr = tomorrowString();
+        const accountsById = new Map((this.fm.accounts || []).map(a => [a.id, a]));
 
         transactions.forEach(t => {
+            const account = t.accountId ? accountsById.get(t.accountId) || null : null;
+            const isCardTx = isCreditCardTransaction(t, account);
+            const overdue = isTransactionOverdue(t, account, now);
             const isPaid = t.isPaid === true;
             let statusClass = 'future';
 
             if (isPaid) {
                 statusClass = 'paid';
-            } else {
-                if (t.date < todayStr) {
-                    statusClass = 'overdue';
-                } else if (t.date === todayStr || t.date === tomorrowStr) {
-                    statusClass = 'due-today';
-                }
+            } else if (overdue) {
+                statusClass = 'overdue';
+            } else if (!isCardTx && (t.date === todayStr || t.date === tomorrowStr)) {
+                statusClass = 'due-today';
             }
 
             const div = document.createElement('div');
             div.className = `series-item ${statusClass}`;
 
             const badgeHtml = renderCategoryBadge(t.category, { size: 'md', type: t.type });
+            const billingCycleYm = isCardTx
+                ? ((t.billingMonth && /^\d{4}-\d{2}$/.test(String(t.billingMonth))) ? t.billingMonth : computeBillingCycle(t.date, account?.closingDay))
+                : '';
+            const billingLabel = billingCycleYm ? ` • Fat. ${fullMonthLabel(billingCycleYm)}` : '';
 
             div.innerHTML = `
             <div style="display: flex; align-items: center; gap: 0.85rem; flex: 1; min-width: 0; width: 100%;">
                 ${badgeHtml}
                 <div class="series-item-info">
                     <span class="series-desc" title="${this.escapeHtml(t.description)}">${this.escapeHtml(t.description)}</span>
-                    <span class="series-date">${this.formatDate(t.date)} • ${CATEGORY_NAMES[t.category] || t.category}</span>
+                    <span class="series-date">${this.formatDate(t.date)} • ${CATEGORY_NAMES[t.category] || t.category}${this.escapeHtml(billingLabel)}</span>
                 </div>
             </div>
             
             <div class="series-item-actions">
+                ${!isCardTx ? `
                 <button class="series-action-btn btn-pay ${isPaid ? 'checked' : ''}" title="${isPaid ? (t.type === 'income' ? 'Marcar como não recebido' : 'Marcar como não pago') : (t.type === 'income' ? 'Marcar como recebido' : 'Marcar como pago')}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <polyline points="20 6 9 17 4 12"></polyline>
                     </svg>
                 </button>
+                ` : ''}
                 
                 <button class="series-action-btn btn-edit" title="Editar">
                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2247,10 +2534,13 @@ export class UIController {
             </div>
         `;
 
-            div.querySelector('.btn-pay').addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.togglePaid(t.id);
-            });
+            const payBtn = div.querySelector('.btn-pay');
+            if (payBtn) {
+                payBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.togglePaid(t.id);
+                });
+            }
 
             div.querySelector('.btn-edit').addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -2300,8 +2590,10 @@ export class UIController {
                 this.subsTotalValue.textContent = this.formatCurrency(total);
             }
 
+            const accountsById = new Map((this.fm.accounts || []).map(a => [a.id, a]));
             subscriptions.forEach(sub => {
                 const badgeHtml = renderCategoryBadge(sub.category, { size: 'md', type: this.currentSubsType || 'expense' });
+                const linkedAcc = sub.accountId ? accountsById.get(sub.accountId) : null;
                 const div = document.createElement('div');
                 const isActive = sub.active !== false;
                 div.className = `subs-item ${isActive ? '' : 'inactive'}`;
@@ -2349,7 +2641,7 @@ export class UIController {
                         ${badgeHtml}
                         <div class="subs-details">
                             <span class="subs-name">${this.escapeHtml(sub.name)}</span>
-                            <span class="subs-meta">Dia ${sub.day} • ${CATEGORY_NAMES[sub.category] || sub.category}</span>
+                            <span class="subs-meta">Dia ${sub.day} • ${CATEGORY_NAMES[sub.category] || sub.category}${linkedAcc ? ` • ${this.escapeHtml(linkedAcc.name)}` : ''}</span>
                         </div>
                     </div>
                     <div class="subs-item-actions">
@@ -2465,6 +2757,7 @@ export class UIController {
             document.getElementById('subsDay').value = sub.day;
             categorySelect.value = sub.category;
             categorySelect.dispatchEvent(new Event('change'));
+            this.populateAccountSelect(this.subsAccount, sub.accountId || '', { emptyLabel: 'Sem conta vinculada' });
             document.getElementById('subsEditId').value = sub.id;
             document.getElementById('subsSubmitBtn').textContent = 'Salvar';
         } else {
@@ -2474,6 +2767,7 @@ export class UIController {
             document.getElementById('subsSubmitBtn').textContent = 'Adicionar';
             categorySelect.selectedIndex = 0;
             categorySelect.dispatchEvent(new Event('change'));
+            this.populateAccountSelect(this.subsAccount, '', { emptyLabel: 'Sem conta vinculada' });
         }
     }
 
@@ -2507,6 +2801,14 @@ export class UIController {
                 }
 
                 this.pendingImportData = data;
+                const importSummaryEl = document.getElementById('importSummary');
+                if (importSummaryEl) {
+                    const txCount = data.transactions.length;
+                    const subCount = Array.isArray(data.subscriptions) ? data.subscriptions.length : 0;
+                    const parts = [`${txCount} ${txCount === 1 ? 'lançamento' : 'lançamentos'}`];
+                    if (subCount > 0) parts.push(`${subCount} ${subCount === 1 ? 'conta fixa' : 'contas fixas'}`);
+                    importSummaryEl.textContent = `Encontramos ${parts.join(' e ')} neste backup. Como deseja importar?`;
+                }
                 this.openModal(this.importModal);
             } catch (err) {
                 this.showToast('Arquivo inválido!', 'error');

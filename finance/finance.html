@@ -18,25 +18,25 @@
             } catch (_) {}
         })();
     </script>
-    <link rel="stylesheet" href="../assets/libs_comuns/fonts.css?v=1611261852">
-    <link rel="stylesheet" href="style.css?v=20261227f">
-    <link rel="icon" type="image/svg+xml" href="koban-icon.svg?v=20261227f">
+    <link rel="stylesheet" href="../assets/libs_comuns/fonts.css?v=2912260410">
+    <link rel="stylesheet" href="style.css?v=2912260410e">
+    <link rel="icon" type="image/svg+xml" href="koban-icon.svg?v=2912260410e">
 
-    <link rel="manifest" href="manifest.json?v=20261227f">
+    <link rel="manifest" href="manifest.json?v=2912260410e">
     <meta name="theme-color" content="#101417">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Koban">
-    <link rel="apple-touch-icon" href="icon-maskable.png?v=20261227f">
+    <link rel="apple-touch-icon" href="icon-maskable.png?v=2912260410e">
     <meta name="mobile-web-app-capable" content="yes">
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-app-compat.js?v=1611261852"></script>
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-auth-compat.js?v=1611261852"></script>
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-firestore-compat.js?v=1611261852"></script>
-    <script src="lib/chart.js?v=1611261852"></script>
-    <link rel="stylesheet" href="../assets/libs_comuns/flatpickr/flatpickr.min.css?v=1611261852">
-    <script src="../assets/libs_comuns/flatpickr/flatpickr.js?v=1611261852"></script>
-    <script src="../assets/libs_comuns/flatpickr/pt.js?v=1611261852"></script>
-    <script type="module" src="app.js?v=20261227f"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-app-compat.js?v=2912260410"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-auth-compat.js?v=2912260410"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-firestore-compat.js?v=2912260410"></script>
+    <script src="lib/chart.js?v=2912260410"></script>
+    <link rel="stylesheet" href="../assets/libs_comuns/flatpickr/flatpickr.min.css?v=2912260410">
+    <script src="../assets/libs_comuns/flatpickr/flatpickr.js?v=2912260410"></script>
+    <script src="../assets/libs_comuns/flatpickr/pt.js?v=2912260410"></script>
+    <script type="module" src="app.js?v=2912260410e"></script>
 </head>
 
 <body>
@@ -50,7 +50,7 @@
                 </a>
                 <div class="brand-mark">
                     <span class="brand-badge" aria-hidden="true">
-                        <img src="koban-icon.svg?v=20261227f" alt="" width="36" height="36">
+                        <img src="koban-icon.svg?v=2912260410e" alt="" width="36" height="36">
                     </span>
                     <h1>Koban</h1>
                 </div>
@@ -98,14 +98,12 @@
             </nav>
 
             <div class="header-actions">
-                <button id="installAppBtn" class="btn btn-icon btn-install" title="Instalar App" style="display: none;">
-                    <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
-                        <path
-                            d="M4.406 1.342A5.53 5.53 0 0 1 8 0c2.69 0 4.923 2 5.166 4.579C14.758 4.804 16 6.137 16 7.773 16 9.648 14.545 11 12.68 11H10a.5.5 0 0 1 0-1h2.688C13.979 10 15 8.988 15 7.773c0-1.216-1.02-2.228-2.313-2.228h-.5v-.5C12.188 2.825 10.328 1 8 1a4.53 4.53 0 0 0-2.941 1.1c-.757.652-1.153 1.438-1.153 2.055v.448l-.445.049C2.064 4.805 1 5.952 1 7.318 1 8.785 2.23 10 3.781 10H6a.5.5 0 0 1 0 1H3.781C1.708 11 0 9.366 0 7.318c0-1.763 1.266-3.223 2.942-3.593.143-.863.698-1.723 1.464-2.383z" />
-                        <path
-                            d="M7.646 15.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 14.293V5.5a.5.5 0 0 0-1 0v8.793l-2.146-2.147a.5.5 0 0 0-.708.708l3 3z" />
+                <button id="installAppBtn" class="btn btn-icon btn-install" title="Instalar aplicativo" aria-label="Instalar aplicativo" style="display: none;">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
-                    <span>Instalar App</span>
                 </button>
                 <button id="btnThemeToggle" class="btn btn-icon" title="Alternar tema (Sistema / Claro / Escuro)">
                     <svg id="themeIconSystem" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -263,6 +261,25 @@
         <div class="app-body-wrapper">
             <main class="main-content">
                 <div id="pageOverview" class="page-panel">
+                <div class="overview-period-bar" id="overviewMonthBar">
+                    <div class="period-stepper" role="group" aria-label="Navegação de mês">
+                        <button type="button" class="period-step-btn" id="btnOverviewPrevMonth" title="Mês anterior" aria-label="Mês anterior">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                        </button>
+                        <span class="period-step-label" id="overviewMonthLabel">Mês atual</span>
+                        <button type="button" class="period-step-btn" id="btnOverviewNextMonth" title="Próximo mês" aria-label="Próximo mês">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="period-scope-pills" role="group" aria-label="Período exibido">
+                        <button type="button" class="period-pill-btn active" id="btnOverviewScopeMonth">Mês</button>
+                        <button type="button" class="period-pill-btn" id="btnOverviewScopeAll">Todos</button>
+                    </div>
+                </div>
                 <section class="dashboard">
                     <div class="card summary-card balance">
                         <div class="card-icon">
@@ -475,7 +492,7 @@
             </div>
             <div id="authContent" class="auth-content" style="display: none;">
                 <div class="login-icon">
-                    <img src="koban-icon.svg?v=20261227f" alt="Koban" width="76" height="76">
+                    <img src="koban-icon.svg?v=2912260410e" alt="Koban" width="76" height="76">
                 </div>
                 <h2>Koban</h2>
                 <p>Suas contas, cartões, metas e grupos sincronizados em tempo real com o celular e o relógio.</p>
@@ -560,12 +577,13 @@
                                 <option value="saude" data-icon-key="saude">Saúde</option>
                                 <option value="educacao" data-icon-key="educacao">Educação</option>
                                 <option value="lazer" data-icon-key="lazer">Lazer</option>
+                                <option value="vestuario" data-icon-key="vestuario">Vestuário</option>
                                 <option value="compras" data-icon-key="compras">Compras</option>
                                 <option value="servicos" data-icon-key="servicos">Serviços</option>
                                 <option value="pets" data-icon-key="pets">Pets/Animais</option>
                                 <option value="taxas" data-icon-key="taxas">Taxas e Impostos</option>
                                 <option value="doacoes" data-icon-key="doacoes">Doações/Presentes</option>
-                                <option value="outros_despesa" data-icon-key="outros">Outros</option>
+                                <option value="outros" data-icon-key="outros">Outros</option>
                             </optgroup>
                             <optgroup label="Receitas">
                                 <option value="salario" data-icon-key="salario">Salário</option>
@@ -582,6 +600,31 @@
                             </optgroup>
                         </select>
                     </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="editAccount">Conta / Cartão</label>
+                        <select id="editAccount">
+                            <option value="">Sem conta vinculada</option>
+                        </select>
+                    </div>
+                    <div class="form-group checkbox-group" id="editIsPaidGroup">
+                        <label class="spacer-label">Status</label>
+                        <label class="custom-checkbox-container">
+                            <input type="checkbox" id="editIsPaid">
+                            <span class="custom-checkmark"></span>
+                            <span class="checkbox-label" id="editIsPaidLabel">Já pago</span>
+                        </label>
+                    </div>
+                </div>
+                <p id="editCardPaidHint" class="form-inline-hint" style="display: none;">
+                    Compras no cartão entram na fatura e são quitadas pela aba <strong>Carteira</strong>.
+                </p>
+                <div class="form-group" id="editSharedSpaceGroup" style="display: none;">
+                    <label for="editSharedSpace">Espelhar em grupo (opcional)</label>
+                    <select id="editSharedSpace">
+                        <option value="">Apenas pessoal</option>
+                    </select>
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" id="cancelEdit">Cancelar</button>
@@ -620,6 +663,12 @@
                     <label for="filterCategory">Categoria</label>
                     <select id="filterCategory">
                         <option value="">Todas as categorias</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="filterAccount">Conta / Cartão</label>
+                    <select id="filterAccount">
+                        <option value="">Todas as contas</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -680,16 +729,17 @@
     <div id="importModal" class="modal">
         <div class="modal-content modal-small">
             <div class="modal-header">
-                <h3>Importar Dados</h3>
+                <h3>Importar backup</h3>
                 <button class="modal-close" id="closeImportModal">&times;</button>
             </div>
             <div class="modal-body">
-                <p>Escolha como importar os dados:</p>
+                <p id="importSummary" class="import-summary-text">Escolha como deseja importar os dados do arquivo:</p>
+                <p class="import-hint-text"><strong>Mesclar</strong> adiciona apenas itens novos. <strong>Substituir</strong> apaga os lançamentos atuais antes de gravar o backup.</p>
             </div>
             <div class="modal-actions import-actions">
+                <button class="btn btn-primary" id="mergeImport">Mesclar dados</button>
+                <button class="btn btn-danger" id="replaceImport">Substituir tudo</button>
                 <button class="btn btn-secondary" id="cancelImport">Cancelar</button>
-                <button class="btn btn-primary" id="mergeImport">Mesclar Dados</button>
-                <button class="btn btn-danger" id="replaceImport">Substituir Tudo</button>
             </div>
         </div>
     </div>
@@ -787,6 +837,12 @@
                             <option value="outros" data-icon-key="outros">Outros</option>
                         </select>
                     </div>
+                    <div class="form-group">
+                        <label for="subsAccount">Conta / Cartão (opcional)</label>
+                        <select id="subsAccount">
+                            <option value="">Sem conta vinculada</option>
+                        </select>
+                    </div>
                     <input type="hidden" id="subsEditId" value="">
                     <div class="modal-actions">
                         <button type="button" class="btn btn-secondary" id="backToSubsList">Voltar</button>
@@ -854,7 +910,7 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=20261227f');
+                navigator.serviceWorker.register('sw.js?v=2912260410e');
             });
         }
     </script>

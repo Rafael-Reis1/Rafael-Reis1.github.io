@@ -10,6 +10,7 @@ import { toDateString } from '../js/utils/helpers.js';
 import {
     buildPersonalCsv,
     buildSharedSpaceCsv,
+    computeCardInvoices,
     computeCashFlowForecast,
     computePortfolioSummary,
     evaluateCategoryBudgets,
@@ -488,6 +489,92 @@ await test('evaluateFinancialHealth tem paridade 1:1 com FinancialHealthCalculat
     assert.equal(health.pillars[3].score, 80);
     assert.equal(health.band, 'Em atenção');
     assert.equal(health.score, 61);
+});
+
+await test('computeCardInvoices, setInvoicePaid e abatimento de estornos batem com o Android', async () => {
+    const card = { id: 'c1', name: 'Nubank', type: 'credit_card', creditLimit: 5000, closingDay: 12, dueDay: 19 };
+    const fm = new FinanceManager();
+    fm.accounts = [card];
+    fm.transactions = [
+        { id: 't1', accountId: 'c1', paymentMethod: 'credit_card', billingMonth: '2026-12', type: 'expense', amount: 400, isPaid: false, date: '2026-12-05', description: 'Compra Dez' },
+        { id: 't2', accountId: 'c1', paymentMethod: 'credit_card', billingMonth: '2026-12', type: 'income', amount: 50, isPaid: false, date: '2026-12-08', description: 'Estorno' },
+        { id: 't3', accountId: 'c1', paymentMethod: 'credit_card', billingMonth: '2027-01', type: 'expense', amount: 250, isPaid: false, date: '2026-12-20', description: 'Compra Jan' }
+    ];
+
+    const today = new Date(2026, 11, 29); // 29/12/2026 -> ciclo aberto = 2027-01, fatura 2026-12 venceu dia 19/12
+    const invoices = computeCardInvoices(card, fm.transactions, today);
+    assert.equal(invoices.length, 2);
+    assert.equal(invoices[0].cycleKey, '2026-12');
+    assert.equal(invoices[0].status, 'closed_unpaid');
+    assert.equal(invoices[0].isOverdue, true);
+    assert.equal(invoices[0].netTotal, 350);
+    assert.equal(invoices[0].openAmount, 350);
+
+    assert.equal(invoices[1].cycleKey, '2027-01');
+    assert.equal(invoices[1].status, 'open');
+    assert.equal(invoices[1].isOverdue, false);
+    assert.equal(invoices[1].openAmount, 250);
+
+    await fm.setInvoicePaid(invoices[0].openTransactionIds, true);
+    const afterPay = computeCardInvoices(card, fm.transactions, today);
+    assert.equal(afterPay[0].status, 'paid');
+    assert.equal(afterPay[0].openAmount, 0);
+});
+
+await test('add(), update(), fixas e filtros preservam accountId, paymentMethod e billingMonth', () => {
+    const card = { id: 'card1', name: 'Nubank', type: 'credit_card', creditLimit: 4000, closingDay: 12, dueDay: 19 };
+    const bank = { id: 'bank1', name: 'Conta Nu', type: 'checking', initialBalance: 1000, includeInTotalBalance: true };
+    const fm = new FinanceManager();
+    fm.accounts = [card, bank];
+
+    // Parcelamento em cartão gera billingMonth progressivo e isPaid=false
+    fm.add({
+        description: 'Fone',
+        amount: 300,
+        date: '2026-12-15',
+        type: 'expense',
+        category: 'compras',
+        installments: 3,
+        accountId: 'card1',
+        isPaid: true // deve ser ignorado no cartão!
+    });
+    assert.equal(fm.transactions.length, 3);
+    assert.deepEqual(fm.transactions.map(t => t.billingMonth), ['2027-01', '2027-02', '2027-03']);
+    assert.ok(fm.transactions.every(t => t.paymentMethod === 'credit_card' && t.isPaid === false));
+
+    // Editar movendo para conta bancária limpa billingMonth e atualiza paymentMethod
+    fm.update(fm.transactions[0].id, { accountId: 'bank1', isPaid: true });
+    assert.equal(fm.transactions[0].paymentMethod, 'debit');
+    assert.equal(fm.transactions[0].billingMonth, undefined);
+    assert.equal(fm.transactions[0].isPaid, true);
+
+    // Fixa vinculada a cartão gera lançamento com accountId, paymentMethod e billingMonth
+    const sub = {
+        id: 'sub_sp', name: 'Spotify', amount: 21.9, day: 15,
+        type: 'expense', category: 'lazer', active: true,
+        accountId: 'card1', lastGenerated: '2026-11'
+    };
+    const { transactions: subTxs } = fm.buildMissingSubscriptionCharges(sub, [], new Date(2026, 11, 29), 24);
+    assert.equal(subTxs.length, 1);
+    assert.equal(subTxs[0].accountId, 'card1');
+    assert.equal(subTxs[0].paymentMethod, 'credit_card');
+    assert.equal(subTxs[0].billingMonth, '2027-01');
+
+    // Filtro por accountId e status overdue respeita a conta de cartão
+    const onlyCard = fm.getFilteredTransactions({ accountId: 'card1', endDate: '2027-12-31' });
+    assert.equal(onlyCard.length, 2);
+    const overdueCard = fm.getFilteredTransactions({ accountId: 'card1', status: 'overdue', endDate: '2027-12-31' });
+    assert.equal(overdueCard.length, 0);
+
+    // Sanitização de backup preserva campos do mobile
+    const sanitized = fm._sanitizeImportedTransaction({
+        description: 'Restaurante', amount: 42, date: '2026-12-20', type: 'expense',
+        accountId: 'card1', paymentMethod: 'credit_card', billingMonth: '2027-01', source: 'notification_nubank'
+    });
+    assert.equal(sanitized.accountId, 'card1');
+    assert.equal(sanitized.paymentMethod, 'credit_card');
+    assert.equal(sanitized.billingMonth, '2027-01');
+    assert.equal(sanitized.source, 'notification_nubank');
 });
 
 console.log(`\n${failed === 0 ? '\u2705' : '\u274C'} ${passed} passaram, ${failed} falharam\n`);

@@ -210,6 +210,36 @@ a:focus-visible,
     border-color: transparent;
 }
 
+.btn-install {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    gap: 0;
+    border: none;
+    border-radius: 999px;
+    justify-content: center;
+    align-items: center;
+    background: var(--surface-high);
+    color: var(--text-secondary);
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.btn-install svg {
+    width: 19px;
+    height: 19px;
+    margin: 0;
+    display: block;
+}
+
+@media (hover: hover) {
+    .btn-install:hover {
+        width: 40px;
+        background: var(--surface-highest);
+        color: var(--text-primary);
+        border-color: transparent;
+    }
+}
+
 .btn-sm,
 .hub-btn-sm {
     height: 34px;
@@ -1029,6 +1059,41 @@ a:focus-visible,
     padding: 1rem 1.4rem;
 }
 
+.modal-actions.import-actions,
+.modal-actions.column {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+    padding: 1rem 1.4rem 1.35rem;
+}
+
+.modal-actions.import-actions .btn,
+.modal-actions.column .btn {
+    width: 100%;
+    height: 44px;
+}
+
+.modal-actions.column p {
+    margin: 0 0 0.2rem;
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+}
+
+.import-summary-text {
+    color: var(--text-primary) !important;
+    font-size: 0.94rem;
+    font-weight: 500;
+    margin-bottom: 0.5rem !important;
+}
+
+.import-hint-text {
+    color: var(--text-secondary) !important;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    margin-bottom: 0 !important;
+}
+
 .modal-close {
     border-radius: 999px;
 }
@@ -1256,7 +1321,31 @@ a:focus-visible,
 }
 
 .stats-goal-card.overbudget {
-    border-color: var(--expense-color);
+    background: var(--surface-low);
+    border-color: var(--outline-subtle);
+}
+
+.stats-overbudget-pill {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: var(--expense-container);
+    color: var(--expense-color);
+    border: none;
+}
+
+.stats-overbudget-badge {
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: var(--expense-container);
+    color: var(--expense-color);
+    border: none;
+    font-variant-numeric: tabular-nums;
 }
 
 .stats-goal-stats {
@@ -1265,11 +1354,15 @@ a:focus-visible,
 }
 
 .stats-goal-bar-bg {
+    height: 8px;
     background: var(--surface-highest);
+    border-radius: 999px;
+    gap: 2px;
 }
 
 .stats-goal-bar-fill {
     background: var(--primary);
+    border-radius: 999px;
     box-shadow: none;
 }
 
@@ -1277,35 +1370,91 @@ a:focus-visible,
     background: var(--warning-color);
 }
 
+.stats-goal-bar-fill.budget-limit {
+    background: color-mix(in srgb, var(--expense-color) 62%, transparent);
+    border-radius: 999px 0 0 999px;
+    box-shadow: none;
+}
+
+.stats-goal-bar-fill.budget-over {
+    background: var(--expense-color);
+    border-radius: 0 999px 999px 0;
+    box-shadow: none;
+}
+
+.stats-goal-marker {
+    width: 2px;
+    background: var(--surface-low);
+    box-shadow: none;
+}
+
+.stats-goal-target-marker {
+    width: 2px;
+    background: var(--text-primary);
+    box-shadow: none;
+    border-radius: 999px;
+}
+
+.stats-goal-over-text,
+.stats-goal-over-text strong {
+    color: var(--expense-color);
+}
+
+.stats-target-editor {
+    background: var(--surface);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 18px;
+    padding: 0.85rem 1rem;
+}
+
+.stats-target-custom {
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+    border-radius: 999px;
+    padding: 0.2rem 0.45rem 0.2rem 0.65rem;
+}
+
 .stats-split-section {
     border-top: 1px solid var(--outline-subtle);
 }
 
 .stats-split-bar {
+    height: 8px;
     background: var(--surface-highest);
+    border-radius: 999px;
+    gap: 2px;
 }
 
 .stats-split-dot.committed,
 .stats-split-fill.committed {
     background: var(--primary);
     box-shadow: none;
+    border-radius: 999px 0 0 999px;
 }
 
 .stats-split-dot.variable,
 .stats-split-fill.variable {
     background: var(--warning-color);
     box-shadow: none;
+    border-radius: 0 999px 999px 0;
+}
+
+.stats-split-dot.committed,
+.stats-split-dot.variable {
+    border-radius: 50%;
 }
 
 .stats-runrate-box {
     background: var(--surface);
     border: 1px solid var(--outline-subtle);
-    border-radius: 16px;
+    border-radius: 18px;
     padding: 0.85rem 1rem;
 }
 
 .stats-runrate-badge {
     border-radius: 999px;
+    border: none !important;
+    padding: 0.26rem 0.72rem;
     font-variant-numeric: tabular-nums;
 }
 
@@ -1329,6 +1478,7 @@ a:focus-visible,
     border: none;
     color: var(--text-secondary);
     border-radius: 999px;
+    padding: 0.24rem 0.7rem;
 }
 
 .stats-target-pill.active,
@@ -1346,10 +1496,19 @@ a:focus-visible,
 }
 
 .stats-cat-card:hover,
+.stats-cat-card.clickable.expanded,
 .stats-ranking-item:hover {
     background: var(--surface-high);
     border-color: transparent;
     transform: none;
+}
+
+.stats-cat-card.expanded .stats-cat-chevron {
+    color: var(--primary);
+}
+
+.stats-cat-drilldown {
+    border-top: 1px solid var(--outline-subtle);
 }
 
 .stats-cat-amount,
@@ -1361,6 +1520,8 @@ a:focus-visible,
 
 .stats-cat-badge {
     border-radius: 999px;
+    border: none !important;
+    padding: 0.24rem 0.62rem;
 }
 
 .stats-cat-badge.neutral {
@@ -1469,10 +1630,88 @@ a:focus-visible,
     color: var(--on-primary);
 }
 
+.stats-heatmap-wrapper {
+    overflow-x: auto;
+    padding: 0.5rem 0 0.35rem;
+    scrollbar-width: thin;
+}
+
+.stats-heatmap-scroll {
+    width: 100%;
+    min-width: 680px;
+}
+
+.stats-heatmap-scroll.span-6 {
+    min-width: 420px;
+    max-width: 600px;
+}
+
+.stats-heatmap-months {
+    display: grid;
+    grid-template-columns: repeat(var(--hm-weeks, 52), minmax(0, 1fr));
+    gap: 3px;
+    margin-left: 34px;
+    margin-bottom: 6px;
+    width: calc(100% - 34px);
+}
+
+.stats-month-label {
+    width: auto !important;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.stats-heatmap-body {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+}
+
+.stats-heatmap-days-labels {
+    display: grid;
+    grid-template-rows: repeat(7, 1fr);
+    gap: 3px;
+    width: 26px;
+    flex-shrink: 0;
+}
+
+.stats-heatmap-weeks {
+    display: grid;
+    grid-template-columns: repeat(var(--hm-weeks, 52), minmax(0, 1fr));
+    gap: 3px;
+    width: calc(100% - 34px);
+}
+
+.stats-heatmap-week {
+    display: grid;
+    grid-template-rows: repeat(7, 1fr);
+    gap: 3px;
+    max-width: none;
+    min-width: 0;
+}
+
+.stats-heatmap-cell {
+    border-radius: 4px;
+}
+
+.stats-heatmap-cell.is-out-of-range {
+    visibility: hidden;
+    pointer-events: none;
+}
+
 .stats-heatmap-cell,
 .stats-heatmap-cell.level-0,
 .stats-legend-cell.level-0 {
     background: var(--surface-highest);
+}
+
+.stats-legend-cell {
+    border-radius: 3px;
 }
 
 .stats-heatmap-cell.level-1,
@@ -1808,6 +2047,195 @@ a:focus-visible,
     .hub-overview-strip {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+}
+
+/* --- Barra de Período (Início) & Faturas de Cartão (Carteira) --- */
+
+.overview-period-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
+.overview-period-bar.has-manual-dates .period-stepper {
+    opacity: 0.72;
+}
+
+.period-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+}
+
+.period-step-btn {
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.period-step-btn:hover {
+    background: var(--surface-high);
+    color: var(--text-primary);
+}
+
+.period-step-label {
+    min-width: 152px;
+    text-align: center;
+    font-family: var(--font-heading);
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    padding: 0 0.35rem;
+    user-select: none;
+}
+
+.period-scope-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--surface-low);
+    border: 1px solid var(--outline-subtle);
+}
+
+.period-pill-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 0.4rem 0.95rem;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.period-pill-btn:hover {
+    background: var(--surface-high);
+    color: var(--text-primary);
+}
+
+.period-pill-btn.active {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+}
+
+.form-inline-hint {
+    margin: -0.35rem 0 0.75rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 14px;
+    background: var(--surface-high);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.hub-inline-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: 12px;
+    background: var(--surface-high);
+    color: var(--text-primary);
+    font-size: 0.84rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.hub-inline-check input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+    margin: 0;
+}
+
+.hub-row-item .hub-inline-form {
+    grid-template-columns: minmax(110px, 0.75fr) minmax(170px, 1.25fr);
+}
+
+.hub-row-item .hub-inline-form .hub-actions-row {
+    grid-column: 1 / -1;
+}
+
+.invoice-cycle-strip {
+    display: flex;
+    gap: 0.65rem;
+    overflow-x: auto;
+    padding: 0.15rem 0.1rem 0.45rem;
+    scrollbar-width: thin;
+}
+
+.invoice-cycle-pill {
+    flex: 0 0 auto;
+    min-width: 132px;
+    padding: 0.75rem 0.95rem;
+    border-radius: 20px;
+    border: 1px solid var(--outline-subtle);
+    background: var(--surface-low);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+    text-align: left;
+}
+
+.invoice-cycle-pill:hover {
+    background: var(--surface-high);
+    transform: translateY(-1px);
+}
+
+.invoice-cycle-pill.active {
+    background: var(--primary-container);
+    border-color: transparent;
+    color: var(--on-primary-container);
+}
+
+.invoice-pill-month {
+    font-size: 0.78rem;
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+.invoice-pill-amount {
+    font-size: 1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.invoice-pill-status {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.invoice-pill-status.positive { color: var(--income-color); }
+.invoice-pill-status.warning { color: var(--warning-color); }
+.invoice-pill-status.negative { color: var(--expense-color); }
+
+.invoice-cycle-pill.active .invoice-pill-status {
+    color: var(--on-primary-container);
+    opacity: 0.9;
 }
 
 @media (max-width: 900px) {

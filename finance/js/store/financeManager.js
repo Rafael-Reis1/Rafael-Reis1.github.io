@@ -1,6 +1,6 @@
 import { auth, db, firebase } from '../services/firebase.js';
 import { normalize, parseDateOnly, getYearMonth, todayString, tomorrowString, toDateString } from '../utils/helpers.js';
-import { isCreditCardTransaction, isTransactionOverdue } from '../domain/planningDomain.js';
+import { computeBillingCycle, isCreditCardTransaction, isTransactionOverdue, stepYearMonth } from '../domain/planningDomain.js';
 
 export class FinanceManager {
     constructor() {
@@ -357,16 +357,47 @@ export class FinanceManager {
         return this.transactions.find(t => t.id === id);
     }
 
+    _derivePaymentMethod(account, fallback = null) {
+        if (!account) return fallback || null;
+        if (account.type === 'credit_card') return 'credit_card';
+        if (account.type === 'benefit') return 'benefit';
+        if (account.type === 'cash') return 'cash';
+        return 'debit';
+    }
+
+    _stripUndefined(obj) {
+        const clean = { ...obj };
+        Object.keys(clean).forEach(k => {
+            if (clean[k] === undefined) delete clean[k];
+        });
+        return clean;
+    }
+
     add(transaction, onSyncError = null, onOffline = null) {
         let transactionsToAdd = [];
         const installments = transaction.installments || 1;
         const groupId = installments > 1 ? this.generateId() : null;
+        const account = transaction.accountId
+            ? (this.accounts || []).find(a => a.id === transaction.accountId) || null
+            : null;
+        const isCard = account?.type === 'credit_card' || transaction.paymentMethod === 'credit_card';
+        const paymentMethod = this._derivePaymentMethod(account, transaction.paymentMethod);
+        const firstIsPaid = isCard ? false : (transaction.isPaid === true);
+        const createdAt = new Date().toISOString();
+
+        const basePayload = { ...transaction };
+        delete basePayload.installments;
+        if (account) basePayload.accountId = account.id;
+        else if (!basePayload.accountId) delete basePayload.accountId;
+        if (paymentMethod) basePayload.paymentMethod = paymentMethod;
+        else delete basePayload.paymentMethod;
 
         if (installments > 1) {
             const baseDate = parseDateOnly(transaction.date) || new Date();
             const installmentValue = Math.round((transaction.amount / installments) * 100) / 100;
             const totalCalculated = installmentValue * installments;
             const diff = Math.round((transaction.amount - totalCalculated) * 100) / 100;
+            const firstBillingCycle = isCard ? computeBillingCycle(transaction.date, account?.closingDay) : null;
 
             for (let i = 0; i < installments; i++) {
                 const originalDay = baseDate.getDate();
@@ -389,26 +420,39 @@ export class FinanceManager {
                 // Evita artefatos de ponto flutuante (ex.: 33.339999999999996).
                 amount = Math.round(amount * 100) / 100;
 
-                transactionsToAdd.push({
+                const item = this._stripUndefined({
                     id: this.generateId(),
-                    ...transaction,
+                    ...basePayload,
                     amount: amount,
                     description: `${transaction.description} (${i + 1}/${installments})`,
                     date: dateStr,
                     groupId: groupId,
                     installmentCurrent: i + 1,
                     installmentTotal: installments,
-                    isPaid: false,
-                    createdAt: new Date().toISOString()
+                    isPaid: i === 0 ? firstIsPaid : false,
+                    createdAt
                 });
+                if (firstBillingCycle) {
+                    item.billingMonth = stepYearMonth(firstBillingCycle, i);
+                } else {
+                    delete item.billingMonth;
+                }
+                transactionsToAdd.push(item);
             }
         } else {
-            transactionsToAdd.push({
+            const item = this._stripUndefined({
                 id: this.generateId(),
-                ...transaction,
-                isPaid: false,
-                createdAt: new Date().toISOString()
+                ...basePayload,
+                isPaid: firstIsPaid,
+                createdAt
             });
+            if (isCard) {
+                item.billingMonth = computeBillingCycle(item.date, account?.closingDay) || undefined;
+                if (!item.billingMonth) delete item.billingMonth;
+            } else {
+                delete item.billingMonth;
+            }
+            transactionsToAdd.push(item);
         }
 
         this.transactions.push(...transactionsToAdd);
@@ -441,23 +485,81 @@ export class FinanceManager {
     update(id, data, onSyncError = null, onOffline = null) {
         const index = this.transactions.findIndex(t => t.id === id);
         if (index !== -1) {
-            this.transactions[index] = { ...this.transactions[index], ...data };
-            const updatedTransaction = this.transactions[index];
+            const prev = this.transactions[index];
+            const patch = { ...data };
+            const effectiveAccountId = 'accountId' in patch ? (patch.accountId || null) : (prev.accountId || null);
+            const effectiveDate = patch.date || prev.date;
+            const account = effectiveAccountId
+                ? (this.accounts || []).find(a => a.id === effectiveAccountId) || null
+                : null;
+            const isCard = account?.type === 'credit_card';
+
+            if ('accountId' in patch || 'date' in patch) {
+                if (isCard) {
+                    patch.paymentMethod = 'credit_card';
+                    patch.billingMonth = computeBillingCycle(effectiveDate, account.closingDay) || null;
+                } else if ('accountId' in patch) {
+                    patch.paymentMethod = this._derivePaymentMethod(account, null);
+                    patch.billingMonth = null;
+                } else if (prev.paymentMethod === 'credit_card' || prev.billingMonth) {
+                    patch.billingMonth = computeBillingCycle(effectiveDate, account?.closingDay) || null;
+                }
+            }
+
+            const localMerged = { ...prev, ...patch };
+            if (!localMerged.accountId) delete localMerged.accountId;
+            if (!localMerged.paymentMethod) delete localMerged.paymentMethod;
+            if (!localMerged.billingMonth) delete localMerged.billingMonth;
+            this.transactions[index] = localMerged;
 
             if (this.currentUid()) {
                 const ref = db.collection('finance_data').doc(this.currentUid())
                     .collection('transactions').doc(id);
 
-                ref.update(data).catch((e) => {
+                const firestorePatch = {};
+                const del = firebase?.firestore?.FieldValue?.delete ? () => firebase.firestore.FieldValue.delete() : () => null;
+                Object.entries(patch).forEach(([k, v]) => {
+                    if (v === undefined) return;
+                    if ((k === 'accountId' || k === 'paymentMethod' || k === 'billingMonth') && !v) {
+                        firestorePatch[k] = del();
+                    } else {
+                        firestorePatch[k] = v;
+                    }
+                });
+
+                ref.update(firestorePatch).catch((e) => {
                     console.error(e);
                     if (onSyncError) onSyncError();
                 });
 
                 if (!navigator.onLine && onOffline) onOffline();
             }
-            return updatedTransaction;
+            return this.transactions[index];
         }
         return null;
+    }
+
+    async setInvoicePaid(txIds = [], paid = true) {
+        const cleanIds = Array.from(new Set((txIds || []).filter(Boolean)));
+        if (cleanIds.length === 0) return 0;
+        const idSet = new Set(cleanIds);
+
+        this.transactions.forEach(t => {
+            if (idSet.has(t.id)) t.isPaid = paid === true;
+        });
+
+        const uid = this.currentUid();
+        if (uid && db) {
+            const col = db.collection('finance_data').doc(uid).collection('transactions');
+            for (let i = 0; i < cleanIds.length; i += 450) {
+                const batch = db.batch();
+                cleanIds.slice(i, i + 450).forEach(id => {
+                    batch.update(col.doc(id), { isPaid: paid === true });
+                });
+                await batch.commit();
+            }
+        }
+        return cleanIds.length;
     }
 
     delete(id, onSyncError = null, onOffline = null) {
@@ -583,6 +685,14 @@ export class FinanceManager {
     _matchesCommon(t, filters, searchTerms) {
         if (filters.startDate && t.date < filters.startDate) return false;
         if (filters.endDate && t.date > filters.endDate) return false;
+
+        if (filters.accountId) {
+            if (filters.accountId === '__none__') {
+                if (t.accountId) return false;
+            } else if (t.accountId !== filters.accountId) {
+                return false;
+            }
+        }
 
         if (filters.category) {
             if (filters.category === 'outros') {
@@ -742,15 +852,18 @@ export class FinanceManager {
     }
 
     getMonthlyIncome(year, month, filters = {}) {
+        const today = new Date();
         const todayStr = todayString();
+        const accountsById = new Map((this.accounts || []).map(a => [a.id, a]));
 
         return this.transactions
             .filter(t => {
                 const ym = getYearMonth(t.date);
                 if (t.type !== 'income' || !ym || ym.year !== year || ym.month !== month) return false;
 
+                const account = t.accountId ? accountsById.get(t.accountId) || null : null;
                 if (filters.status === 'overdue') return false;
-                if (filters.status && !this._matchesStatus(t, filters.status, todayStr)) return false;
+                if (filters.status && !this._matchesStatus(t, filters.status, todayStr, account, today)) return false;
 
                 if (filters.category && t.category !== filters.category) return false;
                 if (filters.search && !this._matchesCommon(t, { search: filters.search }, this._searchTerms(filters))) return false;
@@ -761,14 +874,17 @@ export class FinanceManager {
     }
 
     getMonthlyExpense(year, month, filters = {}) {
+        const today = new Date();
         const todayStr = todayString();
+        const accountsById = new Map((this.accounts || []).map(a => [a.id, a]));
 
         return this.transactions
             .filter(t => {
                 const ym = getYearMonth(t.date);
                 if (t.type !== 'expense' || !ym || ym.year !== year || ym.month !== month) return false;
 
-                if (filters.status && !this._matchesStatus(t, filters.status, todayStr)) return false;
+                const account = t.accountId ? accountsById.get(t.accountId) || null : null;
+                if (filters.status && !this._matchesStatus(t, filters.status, todayStr, account, today)) return false;
                 if (filters.category && !this._matchesCommon(t, { category: filters.category }, [])) return false;
                 if (filters.search && !this._matchesCommon(t, { search: filters.search }, this._searchTerms(filters))) return false;
 
@@ -801,19 +917,22 @@ export class FinanceManager {
     }
 
     getFilteredTransactions(filters = {}, ignoreExclusions = false) {
+        const today = new Date();
         const todayStr = todayString();
         const searchTerms = this._searchTerms(filters);
         const effectiveEndDate = this._effectiveEndDate(filters);
+        const accountsById = new Map((this.accounts || []).map(a => [a.id, a]));
 
         return this.transactions.filter(t => {
             if (!t || typeof t.date !== 'string') return false;
 
             const tDate = t.date.substring(0, 10);
+            const account = t.accountId ? accountsById.get(t.accountId) || null : null;
 
             if (filters.startDate && tDate < filters.startDate) return false;
             if (effectiveEndDate && tDate > effectiveEndDate) return false;
             if (filters.type && t.type !== filters.type) return false;
-            if (!this._matchesStatus(t, filters.status, todayStr)) return false;
+            if (!this._matchesStatus(t, filters.status, todayStr, account, today)) return false;
             if (!this._matchesCommon(t, filters, searchTerms)) return false;
 
             if (!ignoreExclusions) {
@@ -1004,6 +1123,19 @@ export class FinanceManager {
         }
         if (raw.isRecurring === true) transaction.isRecurring = true;
         if (Number.isInteger(raw.installments) && raw.installments > 1) transaction.installments = raw.installments;
+        if (typeof raw.accountId === 'string' && raw.accountId.trim()) transaction.accountId = raw.accountId.trim();
+        if (typeof raw.paymentMethod === 'string' && raw.paymentMethod.trim()) transaction.paymentMethod = raw.paymentMethod.trim();
+        if (typeof raw.billingMonth === 'string' && /^\d{4}-\d{2}$/.test(raw.billingMonth.trim())) {
+            transaction.billingMonth = raw.billingMonth.trim();
+        }
+        if (typeof raw.source === 'string' && raw.source.trim()) transaction.source = raw.source.trim();
+        if (Number.isFinite(Number(raw.latitude)) && Number.isFinite(Number(raw.longitude))) {
+            transaction.latitude = Number(raw.latitude);
+            transaction.longitude = Number(raw.longitude);
+        }
+        if (typeof raw.locationLabel === 'string' && raw.locationLabel.trim()) {
+            transaction.locationLabel = raw.locationLabel.trim();
+        }
 
         return transaction;
     }
@@ -1020,7 +1152,7 @@ export class FinanceManager {
 
         const type = raw.type === 'income' ? 'income' : 'expense';
 
-        return {
+        const sub = {
             id: this._sanitizeId(raw.id),
             name,
             amount,
@@ -1033,6 +1165,10 @@ export class FinanceManager {
             lastGenerated: typeof raw.lastGenerated === 'string' ? raw.lastGenerated : '',
             createdAt: (typeof raw.createdAt === 'string' && raw.createdAt) ? raw.createdAt : new Date().toISOString()
         };
+        if (typeof raw.accountId === 'string' && raw.accountId.trim()) {
+            sub.accountId = raw.accountId.trim();
+        }
+        return sub;
     }
 
     async _writeTransactionChunks(items) {
@@ -1237,6 +1373,7 @@ export class FinanceManager {
             lastGenerated: '',
             createdAt: new Date().toISOString()
         };
+        if (data.accountId) subscription.accountId = String(data.accountId).trim();
 
         const subRef = db.collection('finance_data')
             .doc(this.currentUid())
@@ -1292,13 +1429,20 @@ export class FinanceManager {
             .collection('subscriptions')
             .doc(id);
 
-        await subRef.update({
+        const payload = {
             name: data.name,
             amount: data.amount,
             day: data.day,
             category: data.category,
             type: data.type || 'expense'
-        });
+        };
+        if ('accountId' in data) {
+            payload.accountId = data.accountId
+                ? String(data.accountId).trim()
+                : (firebase?.firestore?.FieldValue?.delete ? firebase.firestore.FieldValue.delete() : null);
+        }
+
+        await subRef.update(payload);
     }
 
     /** Converte 'YYYY-MM' em { year, month } (month 0-11) ou null. */
@@ -1324,7 +1468,7 @@ export class FinanceManager {
      * Meses que já têm lançamento daquela assinatura são ignorados, e o
      * backfill é limitado a `maxMonths` para não criar uma dívida artificial.
      */
-    buildMissingSubscriptionCharges(sub, existingTransactions = [], referenceDate = new Date(), maxMonths = 24) {
+    buildMissingSubscriptionCharges(sub, existingTransactions = [], referenceDate = new Date(), maxMonths = 24, accounts = this.accounts) {
         if (!sub || sub.active === false) return { transactions: [], lastGenerated: null };
 
         const amount = Number(sub.amount);
@@ -1362,6 +1506,10 @@ export class FinanceManager {
         const type = sub.type === 'income' ? 'income' : 'expense';
         const category = sub.category || (type === 'income' ? 'outros_receita' : 'outros');
         const createdAtIso = new Date().toISOString();
+        const linkedAccount = sub.accountId
+            ? (accounts || []).find(a => a && a.id === sub.accountId) || null
+            : null;
+        const paymentMethod = this._derivePaymentMethod(linkedAccount, null);
 
         const transactions = [];
         for (let index = firstIndex; index <= endIndex; index++) {
@@ -1373,7 +1521,7 @@ export class FinanceManager {
             const daysInMonth = new Date(year, month + 1, 0).getDate();
             const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(Math.min(day, daysInMonth)).padStart(2, '0')}`;
 
-            transactions.push({
+            const tx = {
                 id: this.generateId(),
                 description: sub.name,
                 amount,
@@ -1384,7 +1532,15 @@ export class FinanceManager {
                 isPaid: false,
                 isRecurring: true,
                 createdAt: createdAtIso
-            });
+            };
+            if (linkedAccount?.id || sub.accountId) tx.accountId = linkedAccount?.id || sub.accountId;
+            if (paymentMethod) tx.paymentMethod = paymentMethod;
+            if (linkedAccount?.type === 'credit_card' && type === 'expense') {
+                const cycle = computeBillingCycle(date, linkedAccount.closingDay);
+                if (cycle) tx.billingMonth = cycle;
+            }
+
+            transactions.push(tx);
         }
 
         return { transactions, lastGenerated: currentKey };
@@ -1398,11 +1554,24 @@ export class FinanceManager {
         const currentKey = this._monthKey(now.getFullYear(), now.getMonth());
 
         try {
+            const userRef = db.collection('finance_data').doc(uid);
+
+            // Garante que contas/cartões já foram carregados antes de materializar fixas
+            let accountsForSubs = this.accounts || [];
+            if (accountsForSubs.length === 0) {
+                try {
+                    const accSnap = await userRef.collection('accounts').get();
+                    accountsForSubs = accSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    if (this.accounts.length === 0 && accountsForSubs.length > 0) {
+                        this.accounts = accountsForSubs;
+                    }
+                } catch (_) {}
+            }
+
             let subscriptionsToCheck = [];
             
             if (specificSubId) {
-                const subRef = db.collection('finance_data')
-                    .doc(uid)
+                const subRef = userRef
                     .collection('subscriptions')
                     .doc(specificSubId);
                 const subDoc = await subRef.get();
@@ -1410,14 +1579,12 @@ export class FinanceManager {
                     subscriptionsToCheck = [{ id: subDoc.id, ...subDoc.data() }];
                 }
             } else {
-                const subsSnapshot = await db.collection('finance_data')
-                    .doc(uid)
+                const subsSnapshot = await userRef
                     .collection('subscriptions')
                     .get();
                 subscriptionsToCheck = subsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             }
 
-            const userRef = db.collection('finance_data').doc(uid);
             let generated = 0;
 
             for (const sub of subscriptionsToCheck) {
@@ -1431,7 +1598,13 @@ export class FinanceManager {
                     continue;
                 }
 
-                const { transactions, lastGenerated } = this.buildMissingSubscriptionCharges(sub, this.transactions, now);
+                const { transactions, lastGenerated } = this.buildMissingSubscriptionCharges(
+                    sub,
+                    this.transactions,
+                    now,
+                    24,
+                    accountsForSubs
+                );
                 if (!lastGenerated) continue;
 
                 const pointerNeedsUpdate = sub.lastGenerated !== lastGenerated;
@@ -1463,18 +1636,20 @@ export class FinanceManager {
     async saveAccount(data) {
         const uid = this.currentUid();
         const now = new Date().toISOString();
+        const existing = data.id ? (this.accounts || []).find(a => a.id === data.id) : null;
         const item = {
+            ...(existing || {}),
             id: data.id || this.generateId(),
             name: String(data.name || '').trim(),
-            type: data.type || 'checking',
+            type: data.type || existing?.type || 'checking',
             initialBalance: Math.round((Number(data.initialBalance) || 0) * 100) / 100,
             includeInTotalBalance: data.includeInTotalBalance !== false,
             creditLimit: data.creditLimit != null ? Math.round(Number(data.creditLimit) * 100) / 100 : null,
             closingDay: data.closingDay || null,
             dueDay: data.dueDay || null,
-            colorHex: data.colorHex || 0xFF5C8CE6,
-            archived: false,
-            createdAt: data.createdAt || now
+            colorHex: data.colorHex || existing?.colorHex || 0xFF5C8CE6,
+            archived: existing?.archived || false,
+            createdAt: data.createdAt || existing?.createdAt || now
         };
         if (uid && db) {
             await db.collection('finance_data').doc(uid).collection('accounts').doc(item.id).set(item);
@@ -1496,17 +1671,23 @@ export class FinanceManager {
     async saveInvestment(data) {
         const uid = this.currentUid();
         const now = new Date().toISOString();
+        const existing = data.id ? (this.investments || []).find(i => i.id === data.id) : null;
         const item = {
+            ...(existing || {}),
             id: data.id || this.generateId(),
             name: String(data.name || '').trim(),
-            category: data.category || 'cdb',
-            institution: String(data.institution || '').trim(),
+            category: data.category || existing?.category || 'cdb',
+            institution: String(data.institution ?? existing?.institution ?? '').trim(),
             investedAmount: Math.round((Number(data.investedAmount) || 0) * 100) / 100,
             currentAmount: Math.round((Number(data.currentAmount) || 0) * 100) / 100,
-            goalAmount: data.goalAmount ? Math.round(Number(data.goalAmount) * 100) / 100 : null,
-            annualYieldPct: data.annualYieldPct || null,
-            colorHex: data.colorHex || 0xFF2FA877,
-            createdAt: data.createdAt || now,
+            goalAmount: data.goalAmount != null
+                ? (Number(data.goalAmount) > 0 ? Math.round(Number(data.goalAmount) * 100) / 100 : null)
+                : (existing?.goalAmount ?? null),
+            annualYieldPct: data.annualYieldPct != null
+                ? (Number(data.annualYieldPct) > 0 ? Number(data.annualYieldPct) : null)
+                : (existing?.annualYieldPct ?? null),
+            colorHex: data.colorHex || existing?.colorHex || 0xFF2FA877,
+            createdAt: data.createdAt || existing?.createdAt || now,
             updatedAt: now
         };
         if (uid && db) {
@@ -1529,16 +1710,18 @@ export class FinanceManager {
     async saveGoal(data) {
         const uid = this.currentUid();
         const now = new Date().toISOString();
+        const existing = data.id ? (this.goals || []).find(g => g.id === data.id) : null;
         const goal = {
+            ...(existing || {}),
             id: data.id || this.generateId(),
             name: String(data.name || '').trim(),
             targetAmount: Math.round((Number(data.targetAmount) || 0) * 100) / 100,
             currentAmount: Math.round((Number(data.currentAmount) || 0) * 100) / 100,
-            targetDate: data.targetDate || null,
-            iconKey: data.iconKey || 'savings',
-            colorHex: data.colorHex || 0xFF5C8CE6,
-            notes: String(data.notes || '').trim(),
-            createdAt: data.createdAt || now,
+            targetDate: 'targetDate' in data ? (data.targetDate || null) : (existing?.targetDate || null),
+            iconKey: data.iconKey || existing?.iconKey || 'savings',
+            colorHex: data.colorHex || existing?.colorHex || 0xFF5C8CE6,
+            notes: String(data.notes ?? existing?.notes ?? '').trim(),
+            createdAt: data.createdAt || existing?.createdAt || now,
             updatedAt: now
         };
         if (uid && db) {
@@ -1647,30 +1830,71 @@ export class FinanceManager {
         return data;
     }
 
-    async saveSharedEntry(space, { kind = 'expense', description, amount, date }) {
+    async saveSharedEntry(space, { kind = 'expense', description, amount, date, category = 'outros', recipientUid = null, recipientName = null }) {
         const user = auth?.currentUser;
         if (!user || !db || !space?.id) throw new Error('Faça login para lançar no grupo.');
+        const entryDate = date || todayString();
         const entry = {
             id: this.generateId(),
             spaceId: space.id,
             description: String(description || '').trim(),
             amount: Math.round((Number(amount) || 0) * 100) / 100,
-            date: date || todayString(),
+            date: entryDate,
             kind,
-            category: 'outros',
+            category: category || 'outros',
             paidByUid: user.uid,
             paidByName: space.members?.[user.uid]?.displayName || user.displayName || 'Você',
             participantUids: kind === 'expense' ? (space.memberUids || [user.uid]) : [],
             createdByUid: user.uid,
             createdAt: new Date().toISOString()
         };
+        if (kind === 'settlement' && recipientUid) {
+            entry.recipientUid = recipientUid;
+            entry.recipientName = recipientName || space.members?.[recipientUid]?.displayName || 'Membro';
+        }
+        if (space.type === 'shared_card' && kind === 'expense') {
+            entry.billingMonth = computeBillingCycle(entryDate, space.closingDay) || null;
+        }
         await db.collection('shared_spaces').doc(space.id).collection('entries').doc(entry.id).set(entry);
         return entry;
+    }
+
+    async mirrorTransactionToSharedSpace(spaceId, { description, amount, date, type = 'expense', category = 'outros' }) {
+        const space = (this.sharedSpaces || []).find(s => s.id === spaceId);
+        if (!space) return null;
+        const kind = (type === 'income' && space.type !== 'shared_card') ? 'contribution' : 'expense';
+        return this.saveSharedEntry(space, { kind, description, amount, date, category });
     }
 
     async deleteSharedEntry(spaceId, entryId) {
         if (!db || !spaceId || !entryId) return;
         await db.collection('shared_spaces').doc(spaceId).collection('entries').doc(entryId).delete();
+    }
+
+    async leaveSharedSpace(spaceId) {
+        const user = auth?.currentUser;
+        if (!user || !db || !spaceId) return;
+        const ref = db.collection('shared_spaces').doc(spaceId);
+        await ref.update({
+            memberUids: firebase.firestore.FieldValue.arrayRemove(user.uid),
+            [`members.${user.uid}`]: firebase.firestore.FieldValue.delete(),
+            updatedAt: new Date().toISOString()
+        });
+    }
+
+    async deleteSharedSpace(spaceId) {
+        const user = auth?.currentUser;
+        if (!user || !db || !spaceId) return;
+        const ref = db.collection('shared_spaces').doc(spaceId);
+        const entriesSnap = await ref.collection('entries').get();
+        if (!entriesSnap.empty) {
+            for (let i = 0; i < entriesSnap.docs.length; i += 450) {
+                const batch = db.batch();
+                entriesSnap.docs.slice(i, i + 450).forEach(d => batch.delete(d.ref));
+                await batch.commit();
+            }
+        }
+        await ref.delete();
     }
 }
 

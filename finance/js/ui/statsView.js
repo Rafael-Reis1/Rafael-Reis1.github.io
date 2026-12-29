@@ -25,8 +25,19 @@ export class StatsView {
 
         this.chartInstance = null;
         this.tooltipEl = null;
+        this.onMonthChanged = null;
 
         this.init();
+    }
+
+    getActiveYearMonth() {
+        return `${this.navYear}-${String(this.navMonth + 1).padStart(2, '0')}`;
+    }
+
+    _notifyMonthChanged() {
+        if (typeof this.onMonthChanged === 'function') {
+            this.onMonthChanged(this.getActiveYearMonth());
+        }
     }
 
     getBudgetTargetPct() {
@@ -175,6 +186,7 @@ export class StatsView {
             this.navYear = now.getFullYear();
         }
 
+        this._notifyMonthChanged();
         this.render();
     }
 
@@ -195,6 +207,7 @@ export class StatsView {
 
         this.activeTab = 'daily';
         if (this.tooltipEl) this.tooltipEl.style.opacity = '0';
+        this._notifyMonthChanged();
         this.render();
     }
 
@@ -223,8 +236,8 @@ export class StatsView {
         if (titleSpan) {
             const isFuture = this.currentChartData?.isFutureMonth;
             titleSpan.textContent = tab === 'daily'
-                ? (isFuture ? 'Contas Agendadas por Dia' : 'Gastos Diários e Picos')
-                : 'Evolução Receita x Despesa (Últimos 6 Meses)';
+                ? (isFuture ? 'Contas agendadas por dia' : 'Gastos diários e picos')
+                : 'Evolução receita x despesa (6 meses)';
         }
         this.renderCharts();
     }
@@ -326,8 +339,8 @@ export class StatsView {
             return true;
         });
 
-        // Identificação de Custos Fixos ativos para classificação
-        const activeFixedExpenses = subscriptions.filter(s => s.active !== false && s.type === 'expense');
+        // Identificação de Custos Fixos ativos para classificação (retrocompatível com fixas legadas sem `type`)
+        const activeFixedExpenses = subscriptions.filter(s => s.active !== false && (s.type || 'expense') === 'expense');
         const fixedNamesSet = new Set(activeFixedExpenses.map(s => (s.name || '').trim().toLowerCase()).filter(Boolean));
 
         // Cálculos Financeiros
@@ -611,16 +624,16 @@ export class StatsView {
         let chartSectionTitle = '';
         if (isMonthlyMode) {
             if (isFutureMonth) {
-                chartSectionTitle = this.activeTab === 'daily' ? 'Contas Agendadas por Dia' : 'Evolução Receita x Despesa (Últimos 6 Meses)';
+                chartSectionTitle = this.activeTab === 'daily' ? 'Contas agendadas por dia' : 'Evolução receita x despesa (6 meses)';
             } else {
-                chartSectionTitle = this.activeTab === 'daily' ? 'Gastos Diários e Picos' : 'Evolução Receita x Despesa (Últimos 6 Meses)';
+                chartSectionTitle = this.activeTab === 'daily' ? 'Gastos diários e picos' : 'Evolução receita x despesa (6 meses)';
             }
         } else if (isLast3mMode) {
-            chartSectionTitle = 'Comparativo Mensal (Últimos 3 Meses)';
+            chartSectionTitle = 'Comparativo mensal (últimos 3 meses)';
         } else if (isYearMode) {
-            chartSectionTitle = 'Balanço Mensal (Últimos 12 Meses)';
+            chartSectionTitle = 'Balanço mensal (últimos 12 meses)';
         } else if (isAllMode) {
-            chartSectionTitle = 'Evolução Histórica por Ano';
+            chartSectionTitle = 'Evolução histórica por ano';
         }
 
         // Bloco reutilizável de Composição Fixos vs Variáveis + Projeção Run-Rate
@@ -717,7 +730,7 @@ export class StatsView {
                                 <polyline points="22 4 12 14.01 9 11.01"></polyline>
                             `}
                         </svg>
-                        ${isCurrentActiveMonth ? 'Previsão de Fechamento' : (isFutureMonth ? 'Previsão do Mês' : (isMonthlyMode ? 'Saldo do Mês' : 'Saldo do Período'))}
+                        ${isCurrentActiveMonth ? 'Previsão de fechamento' : (isFutureMonth ? 'Previsão do mês' : (isMonthlyMode ? 'Saldo do mês' : 'Saldo do período'))}
                     </div>
                     <div class="stats-kpi-sub">${forecastText}</div>
                 </div>
@@ -731,7 +744,7 @@ export class StatsView {
                             <line x1="12" y1="19" x2="12" y2="5"></line>
                             <polyline points="5 12 12 5 19 12"></polyline>
                         </svg>
-                        ${isFutureMonth ? 'Previsão de Economia' : 'Taxa de Poupança'}
+                        ${isFutureMonth ? 'Previsão de economia' : 'Taxa de poupança'}
                     </div>
                     <div class="stats-kpi-sub">
                         ${totalIncome > 0 
@@ -753,7 +766,7 @@ export class StatsView {
                             <line x1="8" y1="2" x2="8" y2="6"></line>
                             <line x1="3" y1="10" x2="21" y2="10"></line>
                         </svg>
-                        ${isFutureMonth ? 'Gasto Médio Previsto' : 'Média de Gasto Diário'}
+                        ${isFutureMonth ? 'Gasto médio previsto' : 'Média de gasto diário'}
                     </div>
                     <div class="stats-kpi-sub">
                         ${isFutureMonth ? `Planejado sobre ${daysInMonth} dias` : `Calculado sobre ${daysEvaluatedLabel}`}
@@ -1288,7 +1301,7 @@ export class StatsView {
         if (this.heatmapSpan === span) return;
         this.heatmapSpan = span;
         const sub = document.getElementById('statsHeatmapSubtitle');
-        if (sub) sub.textContent = `(${span === 6 ? 'Últimos 6 Meses' : 'Últimos 12 Meses'})`;
+        if (sub) sub.textContent = `(${span === 6 ? 'Últimos 6 meses' : 'Últimos 12 meses'})`;
 
         const btn6 = document.getElementById('heatmapSpan6Btn');
         const btn12 = document.getElementById('heatmapSpan12Btn');
@@ -1341,10 +1354,10 @@ export class StatsView {
                     const val = (dailyExpenses && dailyExpenses[dStr]) || 0;
                     dataValues.push(val);
 
-                    // Destaque para o pico
+                    // Destaque para o pico (barras limpas Material 3 sem contorno branco)
                     if (maxSpikeDay && maxSpikeDay.dayNum === d) {
                         backgroundColors.push(theme.expense);
-                        borderColors.push(theme.tooltipText);
+                        borderColors.push(theme.expense);
                     } else if (val > dailyAverage * 1.2 && val > 0) {
                         backgroundColors.push(theme.warning);
                         borderColors.push(theme.warning);
@@ -1366,17 +1379,17 @@ export class StatsView {
                         labels: labels,
                         datasets: [
                             {
-                                label: isFutureMonth ? 'Contas no Dia' : 'Gasto no Dia',
+                                label: isFutureMonth ? 'Contas no dia' : 'Gasto no dia',
                                 data: dataValues,
                                 backgroundColor: backgroundColors,
                                 borderColor: borderColors,
-                                borderWidth: 1,
-                                borderRadius: 4,
+                                borderWidth: 0,
+                                borderRadius: 6,
                                 order: 2
                             },
                             {
                                 type: 'line',
-                                label: isFutureMonth ? 'Média Prevista' : 'Média Diária',
+                                label: isFutureMonth ? 'Média prevista' : 'Média diária',
                                 data: averageLineData,
                                 borderColor: theme.warning,
                                 borderWidth: 2,
@@ -1872,11 +1885,11 @@ export class StatsView {
         // Início no domingo (day 0) exatamente numWeeks semanas antes
         const gridStart = new Date(gridEnd.getFullYear(), gridEnd.getMonth(), gridEnd.getDate() - totalDays + 1);
 
-        // Calcula média diária no período do grid para calibrar os 4 níveis de cor
+        // Calcula média diária no período útil (gridStart..endDate) para calibrar os 4 níveis de cor
         let windowExpenses = 0;
         let daysWithExpensesCount = 0;
         let checkDate = new Date(gridStart);
-        while (checkDate <= gridEnd) {
+        while (checkDate <= endDate) {
             const y = checkDate.getFullYear();
             const m = String(checkDate.getMonth() + 1).padStart(2, '0');
             const d = String(checkDate.getDate()).padStart(2, '0');
@@ -1890,40 +1903,43 @@ export class StatsView {
         }
         const windowDailyAvg = daysWithExpensesCount > 0 ? (windowExpenses / daysWithExpensesCount) : 50;
 
-        // Monta os contadores de colunas por mês para o cabeçalho
+        // Mapeia o mês de cada coluna semanal usando o primeiro dia útil dentro da janela
+        // (se uma semana cruza virada de mês, associa ao mês que inicia nessa semana para alinhamento exato)
         const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-        const monthColCounts = [];
-        let currMonth = gridStart.getMonth();
-        let colsInCurrMonth = 0;
-
-        let iterWeek = new Date(gridStart);
+        const weekMonths = [];
         for (let w = 0; w < numWeeks; w++) {
-            const m = iterWeek.getMonth();
-            if (m !== currMonth) {
-                monthColCounts.push({ month: currMonth, cols: colsInCurrMonth });
-                currMonth = m;
-                colsInCurrMonth = 1;
-            } else {
-                colsInCurrMonth++;
-            }
-            iterWeek.setDate(iterWeek.getDate() + 7);
-        }
-        if (colsInCurrMonth > 0) {
-            monthColCounts.push({ month: currMonth, cols: colsInCurrMonth });
+            const weekStart = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + w * 7);
+            // Usa a quarta-feira da semana (ou o último dia dentro de endDate) para atribuir o mês da coluna
+            const midDay = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 3);
+            const refDay = midDay > endDate ? weekStart : midDay;
+            weekMonths.push(refDay.getMonth());
         }
 
-        // Cabeçalho dos meses
-        let monthsHtml = '<div class="stats-heatmap-months">';
-        for (const mc of monthColCounts) {
+        const monthSpans = [];
+        let spanStart = 0;
+        for (let w = 1; w <= numWeeks; w++) {
+            if (w === numWeeks || weekMonths[w] !== weekMonths[spanStart]) {
+                monthSpans.push({
+                    month: weekMonths[spanStart],
+                    startCol: spanStart + 1,
+                    cols: w - spanStart
+                });
+                spanStart = w;
+            }
+        }
+
+        // Cabeçalho dos meses no MESMO grid de colunas das semanas (alinhamento 1:1 sem desvio!)
+        let monthsHtml = `<div class="stats-heatmap-months" style="--hm-weeks: ${numWeeks};">`;
+        for (const mc of monthSpans) {
             const label = mc.cols >= 2 ? monthNames[mc.month] : '';
-            const widthPct = ((mc.cols / numWeeks) * 100).toFixed(3);
-            monthsHtml += `<div class="stats-month-label" style="width: ${widthPct}%;">${label}</div>`;
+            monthsHtml += `<div class="stats-month-label" style="grid-column: ${mc.startCol} / span ${mc.cols};">${label}</div>`;
         }
         monthsHtml += '</div>';
 
-        // Elemento com rolagem horizontal
+        // Elemento com largura sincronizada entre cabeçalho e grade
         const scrollEl = document.createElement('div');
-        scrollEl.className = 'stats-heatmap-scroll';
+        scrollEl.className = `stats-heatmap-scroll span-${this.heatmapSpan}`;
+        scrollEl.style.setProperty('--hm-weeks', String(numWeeks));
         scrollEl.innerHTML = monthsHtml;
 
         const bodyEl = document.createElement('div');
@@ -1941,9 +1957,10 @@ export class StatsView {
         });
         bodyEl.appendChild(daysLabelsEl);
 
-        // Grade de Semanas
+        // Grade de Semanas usando o mesmo grid de `numWeeks` colunas
         const weeksContainer = document.createElement('div');
         weeksContainer.className = 'stats-heatmap-weeks';
+        weeksContainer.style.setProperty('--hm-weeks', String(numWeeks));
 
         let curCellDate = new Date(gridStart);
         for (let w = 0; w < numWeeks; w++) {
@@ -1951,6 +1968,16 @@ export class StatsView {
             weekCol.className = 'stats-heatmap-week';
 
             for (let dayIdx = 0; dayIdx < 7; dayIdx++) {
+                // Oculta dias de preenchimento posteriores a `endDate` (ex.: 01/01 e 02/01 quando o mês termina dia 31/12)
+                if (curCellDate > endDate) {
+                    const padCell = document.createElement('div');
+                    padCell.className = 'stats-heatmap-cell is-out-of-range';
+                    padCell.setAttribute('aria-hidden', 'true');
+                    weekCol.appendChild(padCell);
+                    curCellDate.setDate(curCellDate.getDate() + 1);
+                    continue;
+                }
+
                 const y = curCellDate.getFullYear();
                 const m = String(curCellDate.getMonth() + 1).padStart(2, '0');
                 const d = String(curCellDate.getDate()).padStart(2, '0');
@@ -1998,20 +2025,20 @@ export class StatsView {
                     if (!this.tooltipEl) return;
                     const formattedDate = cellDateCopy.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
                     const isFuture = dStr > todayStr;
-                    let tooltipContent = `<strong>${formattedDate}</strong>: ${this.formatCurrency(total)}`;
+                    let tooltipContent = `<strong>${formattedDate}</strong> · ${this.formatCurrency(total)}`;
                     if (txs.length > 0) {
                         const labelWord = isFuture 
                             ? `${txs.length} conta${txs.length > 1 ? 's agendadas' : ' agendada'}`
-                            : `${txs.length} transaç${txs.length > 1 ? 'ões' : 'ão'}`;
+                            : `${txs.length} lançament${txs.length > 1 ? 'os' : 'o'}`;
                         tooltipContent += `<br><span style="opacity:0.8;">${labelWord}</span>`;
                         const sortedTxs = [...txs].sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
                         const topDesc = this.escapeHtml(sortedTxs[0].description);
-                        tooltipContent += `<br><small style="color:var(--accent-color);">${topDesc}${txs.length > 1 ? ` (+${txs.length - 1})` : ''}</small>`;
+                        tooltipContent += `<br><small style="color:var(--primary);">${topDesc}${txs.length > 1 ? ` (+${txs.length - 1})` : ''}</small>`;
                     } else {
-                        tooltipContent += `<br><small style="color:var(--income-color);">${isFuture ? '🌱 Sem contas agendadas' : '🌱 Sem gastos'}</small>`;
+                        tooltipContent += `<br><small style="color:var(--income-color);">${isFuture ? 'Sem contas agendadas' : 'Sem gastos'}</small>`;
                     }
                     if (isOtherMonth) {
-                        tooltipContent += `<br><small style="opacity:0.65;">👆 Clique para abrir ${monthNames[cellMonth]}/${String(cellYear).substring(2)}</small>`;
+                        tooltipContent += `<br><small style="opacity:0.7;">Clique para abrir ${monthNames[cellMonth]}/${String(cellYear).substring(2)}</small>`;
                     }
                     this.tooltipEl.innerHTML = tooltipContent;
                     this.tooltipEl.style.opacity = '1';

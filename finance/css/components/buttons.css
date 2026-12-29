@@ -72,37 +72,6 @@
     color: white;
 }
 
-.btn-install svg {
-    width: 20px;
-    height: 20px;
-    margin: 0 7px;
-    flex-shrink: 0;
-}
-
-.btn-install span {
-    white-space: nowrap;
-    opacity: 0;
-    visibility: hidden;
-    transform: translateX(10px);
-    transition: all 0.3s ease;
-    font-size: 0.9rem;
-    padding-right: 1rem;
-}
-
-@media (hover: hover) {
-    .btn-install:hover {
-        width: 140px;
-        background: var(--glass-bg-hover);
-        border-color: var(--accent-color);
-    }
-
-    .btn-install:hover span {
-        opacity: 1;
-        visibility: visible;
-        transform: translateX(0);
-        display: inline-block;
-    }
-}
 
 @media (display-mode: standalone) {
     .btn-back,
