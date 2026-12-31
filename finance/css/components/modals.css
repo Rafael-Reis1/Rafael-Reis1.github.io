@@ -99,9 +99,6 @@
     margin: 1rem -1.25rem -1.25rem -1.25rem;
 }
 
-.import-actions {
-    flex-wrap: wrap;
-}
 
 .offline-badge svg {
     width: 16px;

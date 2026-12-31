@@ -110,9 +110,21 @@
 }
 
 .main-nav-btn svg {
-    width: 17px;
-    height: 17px;
+    width: 19px;
+    height: 19px;
     flex-shrink: 0;
+}
+
+.main-nav-btn .nav-icon-filled {
+    display: none;
+}
+
+.main-nav-btn.active .nav-icon-outlined {
+    display: none;
+}
+
+.main-nav-btn.active .nav-icon-filled {
+    display: block;
 }
 
 .main-nav-btn:hover {
@@ -1059,7 +1071,6 @@ a:focus-visible,
     padding: 1rem 1.4rem;
 }
 
-.modal-actions.import-actions,
 .modal-actions.column {
     display: flex;
     flex-direction: column;
@@ -1068,7 +1079,6 @@ a:focus-visible,
     padding: 1rem 1.4rem 1.35rem;
 }
 
-.modal-actions.import-actions .btn,
 .modal-actions.column .btn {
     width: 100%;
     height: 44px;
@@ -1078,20 +1088,6 @@ a:focus-visible,
     margin: 0 0 0.2rem;
     font-size: 0.84rem;
     color: var(--text-secondary);
-}
-
-.import-summary-text {
-    color: var(--text-primary) !important;
-    font-size: 0.94rem;
-    font-weight: 500;
-    margin-bottom: 0.5rem !important;
-}
-
-.import-hint-text {
-    color: var(--text-secondary) !important;
-    font-size: 0.82rem;
-    line-height: 1.45;
-    margin-bottom: 0 !important;
 }
 
 .modal-close {
@@ -1112,7 +1108,9 @@ a:focus-visible,
 }
 
 .form-group input:focus,
-.form-group select:focus {
+.form-group select:focus,
+.select-trigger:focus,
+.custom-select-container.active .select-trigger {
     border-color: var(--primary);
     box-shadow: 0 0 0 3px var(--primary-container);
 }
@@ -1133,15 +1131,18 @@ a:focus-visible,
     box-shadow: var(--glass-shadow) !important;
 }
 
+.custom-option:hover,
 .select-option:hover,
 .desc-autocomplete-item:hover,
 .desc-autocomplete-item.active {
     background: var(--surface-high) !important;
+    color: var(--text-primary) !important;
 }
 
-.custom-option.selected {
-    background: var(--primary);
-    color: var(--on-primary);
+.custom-option.selected,
+.custom-option.selected:hover {
+    background: var(--primary) !important;
+    color: var(--on-primary) !important;
     font-weight: 600;
 }
 

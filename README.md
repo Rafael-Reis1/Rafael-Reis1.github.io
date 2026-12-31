@@ -32,7 +32,7 @@ Aplicação Web Progressiva de controle financeiro pessoal com visual **Material
 
 - **Carteira & Faturas:** gestão de contas, carteiras digitais, benefícios, cartões de crédito com fechamento/vencimento, parcelamentos, investimentos e metas de economia.
 - **Análise & Planejamento:** Nota Financeira (0–100), projeção de fluxo de caixa, orçamentos por categoria, gestão de contas a vencer/atrasadas e mapa de gastos.
-- **Colaboração & Automação:** Grupos Compartilhados em tempo real, recorrências/assinaturas, modo de privacidade, alertas por e-mail via Cloud Functions e backup completo em JSON.
+- **Colaboração & Automação:** Grupos Compartilhados em tempo real, recorrências/assinaturas, modo de privacidade, alertas por e-mail via Cloud Functions e exportação de extrato em CSV.
 - **Stack:** JavaScript (ES Modules), Material 3 CSS, Firebase (Auth, Firestore & Cloud Functions), Chart.js, PWA.
 
 ---

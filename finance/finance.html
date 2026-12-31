@@ -18,25 +18,25 @@
             } catch (_) {}
         })();
     </script>
-    <link rel="stylesheet" href="../assets/libs_comuns/fonts.css?v=3112260154">
-    <link rel="stylesheet" href="style.css?v=3112260154f">
-    <link rel="icon" type="image/svg+xml" href="koban-icon.svg?v=3112260154f">
+    <link rel="stylesheet" href="../assets/libs_comuns/fonts.css?v=3112260418">
+    <link rel="stylesheet" href="style.css?v=3112260418f">
+    <link rel="icon" type="image/svg+xml" href="koban-icon.svg?v=3112260418f">
 
-    <link rel="manifest" href="manifest.json?v=3112260154f">
+    <link rel="manifest" href="manifest.json?v=3112260418f">
     <meta name="theme-color" content="#101417">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Koban">
-    <link rel="apple-touch-icon" href="icon-maskable.png?v=3112260154f">
+    <link rel="apple-touch-icon" href="icon-maskable.png?v=3112260418f">
     <meta name="mobile-web-app-capable" content="yes">
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-app-compat.js?v=3112260154"></script>
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-auth-compat.js?v=3112260154"></script>
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-firestore-compat.js?v=3112260154"></script>
-    <script src="lib/chart.js?v=3112260154"></script>
-    <link rel="stylesheet" href="../assets/libs_comuns/flatpickr/flatpickr.min.css?v=3112260154">
-    <script src="../assets/libs_comuns/flatpickr/flatpickr.js?v=3112260154"></script>
-    <script src="../assets/libs_comuns/flatpickr/pt.js?v=3112260154"></script>
-    <script type="module" src="app.js?v=3112260154f"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-app-compat.js?v=3112260418"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-auth-compat.js?v=3112260418"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-firestore-compat.js?v=3112260418"></script>
+    <script src="lib/chart.js?v=3112260418"></script>
+    <link rel="stylesheet" href="../assets/libs_comuns/flatpickr/flatpickr.min.css?v=3112260418">
+    <script src="../assets/libs_comuns/flatpickr/flatpickr.js?v=3112260418"></script>
+    <script src="../assets/libs_comuns/flatpickr/pt.js?v=3112260418"></script>
+    <script type="module" src="app.js?v=3112260418f"></script>
 </head>
 
 <body>
@@ -50,7 +50,7 @@
                 </a>
                 <div class="brand-mark">
                     <span class="brand-badge" aria-hidden="true">
-                        <img src="koban-icon.svg?v=3112260154e" alt="" width="36" height="36">
+                        <img src="koban-icon.svg?v=3112260418e" alt="" width="36" height="36">
                     </span>
                     <h1>Koban</h1>
                 </div>
@@ -58,40 +58,46 @@
 
             <nav id="mainPageTabs" class="main-nav-tabs" aria-label="Seções principais">
                 <button type="button" class="main-nav-btn active" data-main-tab="overview">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M3 10.5L12 3l9 7.5"></path>
-                        <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+                    <svg class="nav-icon-outlined" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 5.69l5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"></path>
+                    </svg>
+                    <svg class="nav-icon-filled" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M10 19v-5h4v5c0 .55.45 1 1 1h3c.55 0 1-.45 1-1v-7h1.7c.46 0 .68-.57.33-.87L12.67 3.6c-.38-.34-.96-.34-1.34 0l-8.36 7.53c-.34.3-.13.87.33.87H5v7c0 .55.45 1 1 1h3c.55 0 1-.45 1-1z"></path>
                     </svg>
                     <span>Início</span>
                 </button>
                 <button type="button" class="main-nav-btn" data-main-tab="health">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M21 8c-1.45 0-2.26 1.44-1.93 2.51l-3.55 3.56c-.3-.09-.74-.09-1.04 0l-2.55-2.55C12.27 10.45 11.46 9 10 9c-1.45 0-2.27 1.44-1.93 2.52l-4.56 4.55C2.44 15.74 1 16.55 1 18c0 1.1.9 2 2 2 1.45 0 2.26-1.44 1.93-2.51l4.55-4.56c.3.09.74.09 1.04 0l2.55 2.55C12.73 16.55 13.54 18 15 18c1.45 0 2.27-1.44 1.93-2.52l3.56-3.55c1.07.33 2.51-.48 2.51-1.93 0-1.1-.9-2-2-2z"></path>
+                        <path d="M15 9l.94-2.07L18 6l-2.06-.93L15 3l-.92 2.07L12 6l2.08.93zM3.5 11l.5-2 2-.5-2-.5-.5-2-.5 2-2 .5 2 .5z"></path>
                     </svg>
                     <span>Análise</span>
                 </button>
                 <button type="button" class="main-nav-btn" data-main-tab="wallet">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="2" y="5" width="20" height="14" rx="2"></rect>
-                        <path d="M16 12h.01"></path>
-                        <path d="M2 10h20"></path>
+                    <svg class="nav-icon-outlined" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M21 7.28V5c0-1.1-.9-2-2-2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-2.28c.59-.35 1-.98 1-1.72V9c0-.74-.41-1.37-1-1.72zM20 9v6h-7V9h7zM5 19V5h14v2h-6c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h6v2H5z"></path>
+                        <circle cx="16" cy="12" r="1.5"></circle>
+                    </svg>
+                    <svg class="nav-icon-filled" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"></path>
                     </svg>
                     <span>Carteira</span>
                 </button>
                 <button type="button" class="main-nav-btn" data-main-tab="goals">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="9"></circle>
-                        <circle cx="12" cy="12" r="4"></circle>
-                        <circle cx="12" cy="12" r="1"></circle>
+                    <svg class="nav-icon-outlined" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M15 10c0-.55.45-1 1-1s1 .45 1 1-.45 1-1 1-1-.45-1-1zm-7-1h5V7H8v2zm14-1.5v6.97l-2.82.94L17.5 21H12v-2h-2v2H4.5S2 12.54 2 9.5 4.46 4 7.5 4h5c.91-1.21 2.36-2 4-2 .83 0 1.5.67 1.5 1.5 0 .21-.04.4-.12.58-.14.34-.26.73-.32 1.15l2.27 2.27H22zm-2 2h-1l-3.46-3.46c.02-.67.18-1.35.47-1.99-.75.18-1.41.61-1.88 1.24L13.5 6H7.5C5.57 6 4 7.57 4 9.5c0 1.88 1.22 6.65 2.01 9.5H8v-2h6v2h2.01l1.55-5.15 2.44-.82V9.5z"></path>
+                    </svg>
+                    <svg class="nav-icon-filled" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M22 7.5v6.97l-2.82.94L17.5 21H12v-2h-2v2H4.5S2 12.54 2 9.5 4.46 4 7.5 4h5c.91-1.21 2.36-2 4-2 .83 0 1.5.67 1.5 1.5 0 .21-.04.4-.12.58-.14.34-.26.73-.32 1.15l2.27 2.27H22zM13 9H8V7h5v2zm3 2c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"></path>
                     </svg>
                     <span>Metas</span>
                 </button>
                 <button type="button" class="main-nav-btn" data-main-tab="groups">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="9" cy="7" r="4"></circle>
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    <svg class="nav-icon-outlined" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 12c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm0-4c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm4.24 5.65c-1.17-.52-2.61-.9-4.24-.9s-3.07.39-4.24.9C6.68 14.13 6 15.21 6 16.39V18h12v-1.61c0-1.18-.68-2.26-1.76-2.74zM8.07 16c.09-.23.27-.42.49-.52 1.1-.49 2.26-.73 3.43-.73 1.18 0 2.33.25 3.43.73.23.1.4.29.49.52H8.07zM4 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm1.13 1.1c-.37-.06-.74-.1-1.13-.1-.99 0-1.93.21-2.78.58C.48 14.9 0 15.62 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29zM20 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm4 3.43c0-.81-.48-1.53-1.22-1.85-.85-.37-1.79-.58-2.78-.58-.39 0-.76.04-1.13.1.4.68.63 1.46.63 2.29V18H24v-1.57z"></path>
+                    </svg>
+                    <svg class="nav-icon-filled" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 12.75c1.63 0 3.07.39 4.24.9 1.08.48 1.76 1.56 1.76 2.73V18H6v-1.61c0-1.18.68-2.26 1.76-2.73 1.17-.52 2.61-.91 4.24-.91zM4 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm1.13 1.1c-.37-.06-.74-.1-1.13-.1-.99 0-1.93.21-2.78.58C.48 14.9 0 15.62 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29zM20 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm4 3.43c0-.81-.48-1.53-1.22-1.85-.85-.37-1.79-.58-2.78-.58-.39 0-.76.04-1.13.1.4.68.63 1.46.63 2.29V18H24v-1.57zM12 6c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3z"></path>
                     </svg>
                     <span>Grupos</span>
                 </button>
@@ -199,24 +205,6 @@
                             </svg>
                             Exportar Extrato (CSV)
                         </button>
-                        <button id="btnExportMenu" class="dropdown-item">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                <polyline points="7 10 12 15 17 10"></polyline>
-                                <line x1="12" y1="15" x2="12" y2="3"></line>
-                            </svg>
-                            Exportar Backup (JSON)
-                        </button>
-                        <button id="btnImportMenu" class="dropdown-item">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                <polyline points="17 8 12 3 7 8"></polyline>
-                                <line x1="12" y1="3" x2="12" y2="15"></line>
-                            </svg>
-                            Importar Backup (JSON)
-                        </button>
                         <button id="btnStatsMenu" class="dropdown-item">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2">
@@ -238,23 +226,6 @@
                         </button>
                     </div>
                 </div>
-                <button id="btnImport" class="btn btn-secondary" title="Importar dados" style="display: none;">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
-                    </svg>
-                    <span>Importar</span>
-                </button>
-                <button id="btnExport" class="btn btn-secondary" title="Exportar dados" style="display: none;">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="7 10 12 15 17 10" />
-                        <line x1="12" y1="15" x2="12" y2="3" />
-                    </svg>
-                    <span>Exportar</span>
-                </button>
-                <input type="file" id="fileInput" accept=".json" hidden>
             </div>
         </header>
 
@@ -492,7 +463,7 @@
             </div>
             <div id="authContent" class="auth-content" style="display: none;">
                 <div class="login-icon">
-                    <img src="koban-icon.svg?v=3112260154e" alt="Koban" width="76" height="76">
+                    <img src="koban-icon.svg?v=3112260418e" alt="Koban" width="76" height="76">
                 </div>
                 <h2>Koban</h2>
                 <p>Suas contas, cartões, metas e grupos sincronizados em tempo real com o celular e o relógio.</p>
@@ -737,24 +708,6 @@
         </div>
     </div>
 
-    <div id="importModal" class="modal">
-        <div class="modal-content modal-small">
-            <div class="modal-header">
-                <h3>Importar backup</h3>
-                <button class="modal-close" id="closeImportModal">&times;</button>
-            </div>
-            <div class="modal-body">
-                <p id="importSummary" class="import-summary-text">Escolha como deseja importar os dados do arquivo:</p>
-                <p class="import-hint-text"><strong>Mesclar</strong> adiciona apenas itens novos. <strong>Substituir</strong> apaga os lançamentos atuais antes de gravar o backup.</p>
-            </div>
-            <div class="modal-actions import-actions">
-                <button class="btn btn-primary" id="mergeImport">Mesclar dados</button>
-                <button class="btn btn-danger" id="replaceImport">Substituir tudo</button>
-                <button class="btn btn-secondary" id="cancelImport">Cancelar</button>
-            </div>
-        </div>
-    </div>
-
     <div id="cancelSubModal" class="modal">
         <div class="modal-content modal-small">
             <div class="modal-header">
@@ -921,7 +874,7 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=3112260154f');
+                navigator.serviceWorker.register('sw.js?v=3112260418f');
             });
         }
     </script>

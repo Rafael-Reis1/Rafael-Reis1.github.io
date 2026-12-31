@@ -2,6 +2,8 @@ import { escapeHtml } from '../utils/helpers.js';
 import { renderCategoryIconSvg } from '../utils/categoryIcons.js';
 
 export class CustomSelect {
+    static openInstance = null;
+
     constructor(originalSelect) {
         this.originalSelect = originalSelect;
         this.originalSelect.style.display = 'none';
@@ -9,6 +11,32 @@ export class CustomSelect {
         this.trigger = null;
         this.optionsList = null;
         this.isOpen = false;
+
+        this._handleDocumentClick = (e) => {
+            if (
+                this.isOpen &&
+                !this.customSelect.contains(e.target) &&
+                !this.optionsList.contains(e.target)
+            ) {
+                this.close();
+            }
+        };
+
+        this._handleKeydown = (e) => {
+            if (this.isOpen && e.key === 'Escape') {
+                e.stopPropagation();
+                this.close();
+                this.trigger?.focus?.();
+            }
+        };
+
+        this._handleViewportChange = (e) => {
+            if (!this.isOpen) return;
+            if (e?.type === 'scroll' && e.target && (e.target === this.optionsList || this.optionsList.contains(e.target))) {
+                return;
+            }
+            this.positionDropdown();
+        };
 
         this.init();
         this.setupObservers();
@@ -24,11 +52,7 @@ export class CustomSelect {
 
         this.originalSelect.parentNode.insertBefore(this.customSelect, this.originalSelect.nextSibling);
 
-        document.addEventListener('click', (e) => {
-            if (this.isOpen && !this.customSelect.contains(e.target)) {
-                this.close();
-            }
-        });
+        document.addEventListener('click', this._handleDocumentClick);
     }
 
     render() {
@@ -36,14 +60,27 @@ export class CustomSelect {
 
         this.trigger = document.createElement('div');
         this.trigger.classList.add('select-trigger');
+        this.trigger.setAttribute('tabindex', '0');
+        this.trigger.setAttribute('role', 'combobox');
+        this.trigger.setAttribute('aria-expanded', 'false');
         this.updateTriggerText();
 
-        this.trigger.addEventListener('click', () => {
+        this.trigger.addEventListener('click', (e) => {
+            e.stopPropagation();
             this.toggle();
+        });
+
+        this.trigger.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                this.toggle();
+            }
         });
 
         this.optionsList = document.createElement('div');
         this.optionsList.classList.add('custom-options');
+        this.optionsList.setAttribute('role', 'listbox');
+        this.optionsList.addEventListener('click', (e) => e.stopPropagation());
 
         this.buildOptions();
 
@@ -82,6 +119,7 @@ export class CustomSelect {
     createOptionElement(option) {
         const div = document.createElement('div');
         div.classList.add('custom-option');
+        div.setAttribute('role', 'option');
         div.innerHTML = this.formatOptionContent(option);
         div.dataset.value = option.value;
 
@@ -89,7 +127,8 @@ export class CustomSelect {
             div.classList.add('selected');
         }
 
-        div.addEventListener('click', () => {
+        div.addEventListener('click', (e) => {
+            e.stopPropagation();
             this.selectOption(option);
         });
 
@@ -133,23 +172,106 @@ export class CustomSelect {
         }
     }
 
+    positionDropdown() {
+        if (!this.trigger || !this.optionsList) return;
+        const rect = this.trigger.getBoundingClientRect();
+
+        // Se o gatilho saiu da tela ou foi ocultado (ex.: modal fechado), fecha o menu
+        if (
+            (rect.width === 0 && rect.height === 0) ||
+            rect.bottom < 0 ||
+            rect.top > window.innerHeight
+        ) {
+            this.close();
+            return;
+        }
+
+        const gap = 6;
+        const edgeMargin = 10;
+        const preferredMaxHeight = 260;
+
+        const viewportW = window.innerWidth;
+        const viewportH = window.innerHeight;
+        const width = Math.min(rect.width, viewportW - edgeMargin * 2);
+        const left = Math.max(edgeMargin, Math.min(rect.left, viewportW - width - edgeMargin));
+
+        const spaceBelow = viewportH - rect.bottom - edgeMargin;
+        const spaceAbove = rect.top - edgeMargin;
+        const openUpward = spaceBelow < 180 && spaceAbove > spaceBelow;
+
+        this.optionsList.style.left = `${Math.round(left)}px`;
+        this.optionsList.style.right = 'auto';
+        this.optionsList.style.width = `${Math.round(width)}px`;
+
+        if (openUpward) {
+            const maxH = Math.max(100, Math.min(preferredMaxHeight, Math.floor(spaceAbove - gap)));
+            this.optionsList.style.top = 'auto';
+            this.optionsList.style.bottom = `${Math.round(viewportH - rect.top + gap)}px`;
+            this.optionsList.style.maxHeight = `${maxH}px`;
+            this.optionsList.classList.add('open-up');
+        } else {
+            const maxH = Math.max(100, Math.min(preferredMaxHeight, Math.floor(spaceBelow - gap)));
+            this.optionsList.style.bottom = 'auto';
+            this.optionsList.style.top = `${Math.round(rect.bottom + gap)}px`;
+            this.optionsList.style.maxHeight = `${maxH}px`;
+            this.optionsList.classList.remove('open-up');
+        }
+    }
+
     open() {
-        document.querySelectorAll('.custom-select-container').forEach(el => {
-            if (el !== this.customSelect) el.classList.remove('active');
-        });
-        document.querySelectorAll('.custom-options').forEach(el => {
-            if (el !== this.optionsList) el.classList.remove('open');
-        });
+        if (CustomSelect.openInstance && CustomSelect.openInstance !== this) {
+            CustomSelect.openInstance.close();
+        }
+
+        // Portal no body evita corte por overflow: hidden/auto de modais e cards
+        if (this.optionsList.parentNode !== document.body) {
+            document.body.appendChild(this.optionsList);
+        }
 
         this.customSelect.classList.add('active');
-        this.optionsList.classList.add('open');
+        this.trigger.setAttribute('aria-expanded', 'true');
+        this.optionsList.classList.add('custom-options-portal', 'open');
         this.isOpen = true;
+        CustomSelect.openInstance = this;
+
+        this.positionDropdown();
+
+        const selectedEl = this.optionsList.querySelector('.custom-option.selected');
+        if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
+            selectedEl.scrollIntoView({ block: 'nearest' });
+        }
+
+        window.addEventListener('resize', this._handleViewportChange);
+        window.addEventListener('scroll', this._handleViewportChange, true);
+        document.addEventListener('keydown', this._handleKeydown);
     }
 
     close() {
+        if (!this.isOpen && !this.optionsList.classList.contains('open')) return;
+
         this.customSelect.classList.remove('active');
-        this.optionsList.classList.remove('open');
+        this.trigger.setAttribute('aria-expanded', 'false');
+        this.optionsList.classList.remove('open', 'open-up', 'custom-options-portal');
+        this.optionsList.style.top = '';
+        this.optionsList.style.bottom = '';
+        this.optionsList.style.left = '';
+        this.optionsList.style.right = '';
+        this.optionsList.style.width = '';
+        this.optionsList.style.maxHeight = '';
         this.isOpen = false;
+
+        if (CustomSelect.openInstance === this) {
+            CustomSelect.openInstance = null;
+        }
+
+        window.removeEventListener('resize', this._handleViewportChange);
+        window.removeEventListener('scroll', this._handleViewportChange, true);
+        document.removeEventListener('keydown', this._handleKeydown);
+
+        // Devolve o nó para dentro do container original para manter o DOM limpo
+        if (this.customSelect.isConnected && this.optionsList.parentNode !== this.customSelect) {
+            this.customSelect.appendChild(this.optionsList);
+        }
     }
 
     setupObservers() {
@@ -157,6 +279,9 @@ export class CustomSelect {
             this.optionsList.innerHTML = '';
             this.buildOptions();
             this.updateTriggerText();
+            if (this.isOpen) {
+                this.positionDropdown();
+            }
         });
 
         this.observer.observe(this.originalSelect, { childList: true, subtree: true });
@@ -191,4 +316,3 @@ export class CustomSelect {
         return escapeHtml(trimmed);
     }
 }
-

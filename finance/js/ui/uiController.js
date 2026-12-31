@@ -80,7 +80,6 @@ export class UIController {
             search: ''
         };
         this.pendingDeleteId = null;
-        this.pendingImportData = null;
 
         this.currentPage = 1;
         this.itemsPerPage = 300;
@@ -94,8 +93,6 @@ export class UIController {
         this.btnLogout = document.getElementById('btnLogout');
         this.userName = document.getElementById('userName');
         this.userEmail = document.getElementById('userEmail');
-        this.btnImportMenu = document.getElementById('btnImportMenu');
-        this.btnExportMenu = document.getElementById('btnExportMenu');
         this.btnEmailToggle = document.getElementById('btnEmailToggle');
         this.txtEmailToggle = document.getElementById('txtEmailToggle');
 
@@ -180,12 +177,8 @@ export class UIController {
         this.modalTitle = document.getElementById('modalTitle');
         this.deleteModal = document.getElementById('deleteModal');
         this.deleteInfo = document.getElementById('deleteInfo');
-        this.importModal = document.getElementById('importModal');
 
-        this.btnExport = document.getElementById('btnExport');
-        this.btnImport = document.getElementById('btnImport');
         this.btnAddTransaction = document.getElementById('btnAddTransaction');
-        this.fileInput = document.getElementById('fileInput');
 
         this.paginationControls = document.getElementById('paginationControls');
         this.btnPrevPage = document.getElementById('btnPrevPage');
@@ -630,22 +623,6 @@ export class UIController {
             this.updateFilterOptions();
         });
 
-        this.btnExport.addEventListener('click', () => {
-            this.handleExport();
-        });
-
-        this.btnExportMenu.addEventListener('click', () => {
-            this.handleExport();
-            this.userDropdown.classList.remove('active');
-        });
-
-        this.btnImport.addEventListener('click', () => this.fileInput.click());
-
-        this.btnImportMenu.addEventListener('click', () => {
-            this.fileInput.click();
-            this.userDropdown.classList.remove('active');
-        });
-
         if (this.mainPageTabs) {
             this.mainPageTabs.addEventListener('click', (e) => {
                 const btn = e.target.closest('[data-main-tab]');
@@ -694,8 +671,6 @@ export class UIController {
                 this.switchMainTab('health');
             });
         }
-
-        this.fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
 
         document.getElementById('closeEditModal').addEventListener('click', () => this.closeModal(this.editModal));
         document.getElementById('cancelEdit').addEventListener('click', () => this.closeModal(this.editModal));
@@ -751,11 +726,6 @@ export class UIController {
 
         document.getElementById('closeSeriesModal').addEventListener('click', () => this.closeModal(document.getElementById('seriesModal')));
 
-        document.getElementById('closeImportModal').addEventListener('click', () => this.closeModal(this.importModal));
-        document.getElementById('cancelImport').addEventListener('click', () => this.closeModal(this.importModal));
-        document.getElementById('mergeImport').addEventListener('click', () => this.handleImportConfirm(false));
-        document.getElementById('replaceImport').addEventListener('click', () => this.handleImportConfirm(true));
-
         const amountInput = document.getElementById('editAmount');
         amountInput.addEventListener('input', (e) => {
             let value = e.target.value.replace(/\D/g, '');
@@ -768,7 +738,6 @@ export class UIController {
         const allModals = [
             this.editModal,
             this.deleteModal,
-            this.importModal,
             this.filterModal,
             seriesModal,
             this.subsModal,
@@ -2870,100 +2839,6 @@ export class UIController {
         }
     }
 
-    async handleExport() {
-        const data = await this.fm.export();
-        const json = JSON.stringify(data, null, 2);
-        const blob = new Blob([json], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `koban_backup_${new Date().toISOString().split('T')[0]}.json`;
-        a.click();
-
-        URL.revokeObjectURL(url);
-        this.showToast('Backup exportado com sucesso!', 'success');
-    }
-
-    handleFileSelect(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            try {
-                const data = JSON.parse(event.target.result);
-
-                if (!data || !Array.isArray(data.transactions)) {
-                    this.showToast('Arquivo inválido: lista de transações ausente', 'error');
-                    return;
-                }
-
-                this.pendingImportData = data;
-                const importSummaryEl = document.getElementById('importSummary');
-                if (importSummaryEl) {
-                    const txCount = data.transactions.length;
-                    const subCount = Array.isArray(data.subscriptions) ? data.subscriptions.length : 0;
-                    const parts = [`${txCount} ${txCount === 1 ? 'lançamento' : 'lançamentos'}`];
-                    if (subCount > 0) parts.push(`${subCount} ${subCount === 1 ? 'conta fixa' : 'contas fixas'}`);
-                    importSummaryEl.textContent = `Encontramos ${parts.join(' e ')} neste backup. Como deseja importar?`;
-                }
-                this.openModal(this.importModal);
-            } catch (err) {
-                this.showToast('Arquivo inválido!', 'error');
-            }
-        };
-        reader.readAsText(file);
-        this.fileInput.value = '';
-    }
-
-    async handleImportConfirm(replace) {
-        if (!this.pendingImportData) return;
-
-        const btnMerge = document.getElementById('mergeImport');
-        const btnReplace = document.getElementById('replaceImport');
-        const btnCancel = document.getElementById('cancelImport');
-
-        const originalMergeText = btnMerge.textContent;
-        const originalReplaceText = btnReplace.textContent;
-
-        btnMerge.disabled = true;
-        btnReplace.disabled = true;
-        btnCancel.disabled = true;
-
-        if (replace) {
-            btnReplace.textContent = 'Importando...';
-        } else {
-            btnMerge.textContent = 'Importando...';
-        }
-
-        try {
-            const result = await this.fm.import(this.pendingImportData, replace);
-            const skipped = result.skipped || 0;
-            this.pendingImportData = null;
-            this.closeModal(this.importModal, true);
-            this.render();
-
-            let message = replace
-                ? `Dados substituídos! ${result.imported} transações gravadas.`
-                : `Dados mesclados! ${result.imported} transações novas.`;
-            if (result.subscriptionsImported > 0) {
-                message += ` ${result.subscriptionsImported} assinatura(s).`;
-            }
-            if (skipped > 0) message += ` ${skipped} inválida(s) ignorada(s).`;
-
-            this.showToast(message, skipped > 0 ? 'info' : 'success');
-        } catch (err) {
-            this.showToast('Erro ao importar: ' + err.message, 'error');
-        } finally {
-            btnMerge.disabled = false;
-            btnReplace.disabled = false;
-            btnCancel.disabled = false;
-            btnMerge.textContent = originalMergeText;
-            btnReplace.textContent = originalReplaceText;
-        }
-    }
-
     formatCurrency(value) {
         return new Intl.NumberFormat('pt-BR', {
             style: 'currency',
@@ -3114,9 +2989,6 @@ export class UIController {
             if (this.userName) this.userName.textContent = user.displayName || 'Visitante';
             if (this.userEmail) this.userEmail.textContent = user.email || 'Conta Temporária';
 
-            if (this.btnImport) this.btnImport.style.display = 'none';
-            if (this.btnExport) this.btnExport.style.display = 'none';
-
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.get('email') === 'off') {
                 this.fm.setEmailNotifications(false).then(() => {
@@ -3150,9 +3022,6 @@ export class UIController {
             this.userInfo.style.display = 'none';
             this.userAvatar.src = '';
             if (this.userDropdown) this.userDropdown.classList.remove('active');
-
-            if (this.btnImport) this.btnImport.style.display = 'flex';
-            if (this.btnExport) this.btnExport.style.display = 'flex';
         }
     }
 
