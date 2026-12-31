@@ -1,4 +1,4 @@
-const ASSET_VERSION = '?v=3012262244';
+const ASSET_VERSION = '?v=3112260154';
 
 const safeStorageGet = (key, fallback = null) => {
     try {
