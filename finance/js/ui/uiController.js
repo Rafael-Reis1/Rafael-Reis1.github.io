@@ -157,6 +157,13 @@ export class UIController {
         this.editIsPaidGroup = document.getElementById('editIsPaidGroup');
         this.editIsPaidLabel = document.getElementById('editIsPaidLabel');
         this.editCardPaidHint = document.getElementById('editCardPaidHint');
+        this.editBillingMonthGroup = document.getElementById('editBillingMonthGroup');
+        this.editBillingMonthPrev = document.getElementById('editBillingMonthPrev');
+        this.editBillingMonthNext = document.getElementById('editBillingMonthNext');
+        this.editBillingMonthReset = document.getElementById('editBillingMonthReset');
+        this.editBillingMonthLabel = document.getElementById('editBillingMonthLabel');
+        this.editBillingMonthMeta = document.getElementById('editBillingMonthMeta');
+        this.editCustomBillingMonth = null;
         this.editSharedSpace = document.getElementById('editSharedSpace');
         this.editSharedSpaceGroup = document.getElementById('editSharedSpaceGroup');
         this.subsAccount = document.getElementById('subsAccount');
@@ -698,14 +705,40 @@ export class UIController {
             this.syncEditAccountPaidUi();
         });
         if (this.editAccount) {
-            this.editAccount.addEventListener('change', () => this.syncEditAccountPaidUi(true));
+            this.editAccount.addEventListener('change', () => {
+                this.editCustomBillingMonth = null;
+                this.syncEditAccountPaidUi(true);
+            });
+        }
+        const editDateInput = document.getElementById('editDate');
+        if (editDateInput) {
+            editDateInput.addEventListener('change', () => this.updateEditBillingMonthUi());
+        }
+        if (this.editBillingMonthPrev) {
+            this.editBillingMonthPrev.addEventListener('click', () => this.shiftEditBillingMonth(-1));
+        }
+        if (this.editBillingMonthNext) {
+            this.editBillingMonthNext.addEventListener('click', () => this.shiftEditBillingMonth(1));
+        }
+        if (this.editBillingMonthReset) {
+            this.editBillingMonthReset.addEventListener('click', () => {
+                if (this.editCustomBillingMonth) {
+                    this.editCustomBillingMonth = null;
+                    this.updateEditBillingMonthUi();
+                }
+            });
         }
 
         const recurringCheckbox = document.getElementById('isRecurring');
         const recurringOptions = document.getElementById('recurringOptions');
         recurringCheckbox.addEventListener('change', (e) => {
             recurringOptions.style.display = e.target.checked ? 'flex' : 'none';
+            this.updateEditBillingMonthUi();
         });
+        const recurringInstallmentsInput = document.getElementById('recurringInstallments');
+        if (recurringInstallmentsInput) {
+            recurringInstallmentsInput.addEventListener('input', () => this.updateEditBillingMonthUi());
+        }
 
         document.getElementById('closeDeleteModal').addEventListener('click', () => this.closeModal(this.deleteModal));
         document.getElementById('cancelDelete').addEventListener('click', () => this.closeModal(this.deleteModal));
@@ -1021,12 +1054,16 @@ export class UIController {
         if (this.editIsPaidGroup) {
             this.editIsPaidGroup.style.display = isCard ? 'none' : 'flex';
         }
+        if (this.editBillingMonthGroup) {
+            this.editBillingMonthGroup.style.display = isCard ? 'flex' : 'none';
+        }
         if (this.editCardPaidHint) {
             this.editCardPaidHint.style.display = isCard ? 'block' : 'none';
         }
         if (isCard && this.editIsPaid) {
             this.editIsPaid.checked = false;
         }
+        this.updateEditBillingMonthUi();
         if (autoLinkSpace && !this.isEditing && acc?.linkedSharedSpaceId && this.editSharedSpace) {
             const exists = Array.from(this.editSharedSpace.options).some(o => o.value === acc.linkedSharedSpaceId);
             if (exists) {
@@ -1034,6 +1071,61 @@ export class UIController {
                 this.editSharedSpace.dispatchEvent(new Event('change', { bubbles: true }));
             }
         }
+    }
+
+    getAutoEditBillingMonth() {
+        const accId = this.editAccount ? this.editAccount.value : '';
+        const acc = accId ? (this.fm.accounts || []).find(a => a.id === accId) || null : null;
+        if (acc?.type !== 'credit_card') return null;
+        const dateStr = document.getElementById('editDate')?.value || todayString();
+        return computeBillingCycle(dateStr, acc.closingDay);
+    }
+
+    getEffectiveEditBillingMonth() {
+        const autoYm = this.getAutoEditBillingMonth();
+        if (!autoYm) return null;
+        return this.editCustomBillingMonth || autoYm;
+    }
+
+    shiftEditBillingMonth(delta) {
+        const autoYm = this.getAutoEditBillingMonth();
+        const current = this.getEffectiveEditBillingMonth();
+        if (!autoYm || !current) return;
+        const next = stepYearMonth(current, delta);
+        const minYm = stepYearMonth(autoYm, -12);
+        const maxYm = stepYearMonth(autoYm, 24);
+        if (next < minYm || next > maxYm) return;
+        this.editCustomBillingMonth = next === autoYm ? null : next;
+        this.updateEditBillingMonthUi();
+    }
+
+    updateEditBillingMonthUi() {
+        if (!this.editBillingMonthGroup || !this.editBillingMonthLabel || !this.editBillingMonthMeta) return;
+        const autoYm = this.getAutoEditBillingMonth();
+        if (!autoYm) {
+            this.editBillingMonthGroup.style.display = 'none';
+            return;
+        }
+        const effectiveYm = this.editCustomBillingMonth || autoYm;
+        const isCustom = Boolean(this.editCustomBillingMonth && this.editCustomBillingMonth !== autoYm);
+        const isRecurring = !this.isEditing && document.getElementById('isRecurring')?.checked;
+        const instCount = isRecurring ? parseInt(document.getElementById('recurringInstallments')?.value || '0', 10) : 0;
+
+        this.editBillingMonthLabel.textContent = shortMonthLabel(effectiveYm);
+        this.editBillingMonthLabel.classList.toggle('is-custom', isCustom);
+
+        if (instCount > 1) {
+            const lastYm = stepYearMonth(effectiveYm, instCount - 1);
+            this.editBillingMonthMeta.textContent = `${isCustom ? 'Manual' : 'Auto'} · até ${shortMonthLabel(lastYm)}`;
+        } else {
+            this.editBillingMonthMeta.textContent = isCustom ? 'Manual · clique p/ auto' : 'Automática';
+        }
+        this.editBillingMonthMeta.classList.toggle('is-custom', isCustom);
+
+        const minYm = stepYearMonth(autoYm, -12);
+        const maxYm = stepYearMonth(autoYm, 24);
+        if (this.editBillingMonthPrev) this.editBillingMonthPrev.disabled = effectiveYm <= minYm;
+        if (this.editBillingMonthNext) this.editBillingMonthNext.disabled = effectiveYm >= maxYm;
     }
 
     refreshView() {
@@ -1985,9 +2077,10 @@ export class UIController {
             emptyLabel: 'Sem conta vinculada'
         });
         if (this.editIsPaid) this.editIsPaid.checked = true;
+        this.editCustomBillingMonth = null;
         this.populateSharedSpaceSelect('');
-        this.syncEditAccountPaidUi(true);
         this.setDefaultDate();
+        this.syncEditAccountPaidUi(true);
         this.closeDescAutocomplete();
 
         this.openModal(this.editModal);
@@ -2023,6 +2116,9 @@ export class UIController {
             emptyLabel: 'Sem conta vinculada'
         });
         if (this.editIsPaid) this.editIsPaid.checked = t.isPaid === true;
+        const editAcc = t.accountId ? (this.fm.accounts || []).find(a => a.id === t.accountId) || null : null;
+        const autoYm = editAcc?.type === 'credit_card' ? computeBillingCycle(t.date, editAcc.closingDay) : null;
+        this.editCustomBillingMonth = (t.billingMonth && autoYm && t.billingMonth !== autoYm) ? t.billingMonth : null;
         this.populateSharedSpaceSelect('');
         this.syncEditAccountPaidUi(false);
         this.closeDescAutocomplete();
@@ -2293,7 +2389,10 @@ export class UIController {
             category: document.getElementById('editCategory').value,
             accountId: selectedAccountId
         };
-        if (!isCardAccount && this.editIsPaid) {
+        if (isCardAccount) {
+            const chosenBilling = this.getEffectiveEditBillingMonth();
+            if (chosenBilling) data.billingMonth = chosenBilling;
+        } else if (this.editIsPaid) {
             data.isPaid = this.editIsPaid.checked === true;
         }
 

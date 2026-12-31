@@ -2312,3 +2312,82 @@ a:focus-visible,
         min-width: 0;
     }
 }
+
+/* Seletor de fatura de destino no modal de transação (cartão de crédito) */
+.billing-month-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    min-height: 46px;
+    padding: 0.25rem 0.35rem;
+    border-radius: 14px;
+    background: var(--surface-high);
+    border: 1px solid var(--outline-subtle);
+}
+
+.billing-step-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: none;
+    background: var(--surface-highest);
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.16s ease, opacity 0.16s ease;
+}
+
+.billing-step-btn:hover:not(:disabled) {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+}
+
+.billing-step-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.billing-step-center {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    padding: 0.1rem 0.2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    line-height: 1.15;
+}
+
+.billing-step-center span {
+    font-family: var(--font-heading);
+    font-size: 0.92rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+.billing-step-center span.is-custom {
+    color: var(--primary);
+}
+
+.billing-step-center small {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.billing-step-center small.is-custom {
+    color: var(--primary);
+}

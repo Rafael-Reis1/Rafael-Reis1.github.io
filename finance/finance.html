@@ -18,25 +18,25 @@
             } catch (_) {}
         })();
     </script>
-    <link rel="stylesheet" href="../assets/libs_comuns/fonts.css?v=2912260410">
-    <link rel="stylesheet" href="style.css?v=2912260410e">
-    <link rel="icon" type="image/svg+xml" href="koban-icon.svg?v=2912260410e">
+    <link rel="stylesheet" href="../assets/libs_comuns/fonts.css?v=3012262244">
+    <link rel="stylesheet" href="style.css?v=3012262244f">
+    <link rel="icon" type="image/svg+xml" href="koban-icon.svg?v=3012262244f">
 
-    <link rel="manifest" href="manifest.json?v=2912260410e">
+    <link rel="manifest" href="manifest.json?v=3012262244f">
     <meta name="theme-color" content="#101417">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Koban">
-    <link rel="apple-touch-icon" href="icon-maskable.png?v=2912260410e">
+    <link rel="apple-touch-icon" href="icon-maskable.png?v=3012262244f">
     <meta name="mobile-web-app-capable" content="yes">
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-app-compat.js?v=2912260410"></script>
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-auth-compat.js?v=2912260410"></script>
-    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-firestore-compat.js?v=2912260410"></script>
-    <script src="lib/chart.js?v=2912260410"></script>
-    <link rel="stylesheet" href="../assets/libs_comuns/flatpickr/flatpickr.min.css?v=2912260410">
-    <script src="../assets/libs_comuns/flatpickr/flatpickr.js?v=2912260410"></script>
-    <script src="../assets/libs_comuns/flatpickr/pt.js?v=2912260410"></script>
-    <script type="module" src="app.js?v=2912260410e"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-app-compat.js?v=3012262244"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-auth-compat.js?v=3012262244"></script>
+    <script src="../assets/libs_comuns/firebase/10.7.1/firebase-firestore-compat.js?v=3012262244"></script>
+    <script src="lib/chart.js?v=3012262244"></script>
+    <link rel="stylesheet" href="../assets/libs_comuns/flatpickr/flatpickr.min.css?v=3012262244">
+    <script src="../assets/libs_comuns/flatpickr/flatpickr.js?v=3012262244"></script>
+    <script src="../assets/libs_comuns/flatpickr/pt.js?v=3012262244"></script>
+    <script type="module" src="app.js?v=3012262244f"></script>
 </head>
 
 <body>
@@ -50,7 +50,7 @@
                 </a>
                 <div class="brand-mark">
                     <span class="brand-badge" aria-hidden="true">
-                        <img src="koban-icon.svg?v=2912260410e" alt="" width="36" height="36">
+                        <img src="koban-icon.svg?v=3012262244e" alt="" width="36" height="36">
                     </span>
                     <h1>Koban</h1>
                 </div>
@@ -492,7 +492,7 @@
             </div>
             <div id="authContent" class="auth-content" style="display: none;">
                 <div class="login-icon">
-                    <img src="koban-icon.svg?v=2912260410e" alt="Koban" width="76" height="76">
+                    <img src="koban-icon.svg?v=3012262244e" alt="Koban" width="76" height="76">
                 </div>
                 <h2>Koban</h2>
                 <p>Suas contas, cartões, metas e grupos sincronizados em tempo real com o celular e o relógio.</p>
@@ -615,6 +615,17 @@
                             <span class="custom-checkmark"></span>
                             <span class="checkbox-label" id="editIsPaidLabel">Já pago</span>
                         </label>
+                    </div>
+                    <div class="form-group" id="editBillingMonthGroup" style="display: none;">
+                        <label>Fatura de destino</label>
+                        <div class="billing-month-stepper">
+                            <button type="button" class="billing-step-btn" id="editBillingMonthPrev" aria-label="Fatura anterior">&lsaquo;</button>
+                            <button type="button" class="billing-step-center" id="editBillingMonthReset" title="Voltar para fatura automática">
+                                <span id="editBillingMonthLabel">Jan/27</span>
+                                <small id="editBillingMonthMeta">Automática</small>
+                            </button>
+                            <button type="button" class="billing-step-btn" id="editBillingMonthNext" aria-label="Próxima fatura">&rsaquo;</button>
+                        </div>
                     </div>
                 </div>
                 <p id="editCardPaidHint" class="form-inline-hint" style="display: none;">
@@ -910,7 +921,7 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=2912260410e');
+                navigator.serviceWorker.register('sw.js?v=3012262244f');
             });
         }
     </script>

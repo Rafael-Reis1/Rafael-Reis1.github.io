@@ -577,5 +577,45 @@ await test('add(), update(), fixas e filtros preservam accountId, paymentMethod 
     assert.equal(sanitized.source, 'notification_nubank');
 });
 
+await test('add() e update() respeitam billingMonth manual (Pix no crédito pra frente)', () => {
+    const card = { id: 'card1', name: 'Nubank', type: 'credit_card', creditLimit: 5000, closingDay: 12, dueDay: 19 };
+    const fm = new FinanceManager();
+    fm.accounts = [card];
+
+    // Pagamento hoje (29/12) jogado manualmente para a fatura de Fev/27
+    const pix = fm.add({
+        description: 'Pix no Crédito',
+        amount: 524.5,
+        date: '2026-12-29',
+        type: 'expense',
+        category: 'moradia',
+        accountId: 'card1',
+        billingMonth: '2027-02'
+    });
+    assert.equal(pix.date, '2026-12-29');
+    assert.equal(pix.billingMonth, '2027-02');
+    assert.equal(pix.paymentMethod, 'credit_card');
+
+    // Editar empurrando para Mar/27 mantém a data de pagamento original
+    fm.update(pix.id, { date: '2026-12-29', accountId: 'card1', billingMonth: '2027-03' });
+    assert.equal(fm.get(pix.id).date, '2026-12-29');
+    assert.equal(fm.get(pix.id).billingMonth, '2027-03');
+
+    // Parcelado em 3x a partir da fatura de Abr/27
+    fm.add({
+        description: 'Pix Parcelado',
+        amount: 300,
+        date: '2026-12-29',
+        type: 'expense',
+        category: 'outros',
+        installments: 3,
+        accountId: 'card1',
+        billingMonth: '2027-04'
+    });
+    const series = fm.transactions.filter(t => t.description.startsWith('Pix Parcelado'));
+    assert.deepEqual(series.map(t => t.date), ['2026-12-29', '2027-01-29', '2027-02-28']);
+    assert.deepEqual(series.map(t => t.billingMonth), ['2027-04', '2027-05', '2027-06']);
+});
+
 console.log(`\n${failed === 0 ? '\u2705' : '\u274C'} ${passed} passaram, ${failed} falharam\n`);
 process.exit(failed === 0 ? 0 : 1);

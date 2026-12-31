@@ -392,12 +392,18 @@ export class FinanceManager {
         if (paymentMethod) basePayload.paymentMethod = paymentMethod;
         else delete basePayload.paymentMethod;
 
+        const explicitBillingMonth = /^\d{4}-\d{2}$/.test(String(transaction.billingMonth || '').trim())
+            ? String(transaction.billingMonth).trim()
+            : null;
+
         if (installments > 1) {
             const baseDate = parseDateOnly(transaction.date) || new Date();
             const installmentValue = Math.round((transaction.amount / installments) * 100) / 100;
             const totalCalculated = installmentValue * installments;
             const diff = Math.round((transaction.amount - totalCalculated) * 100) / 100;
-            const firstBillingCycle = isCard ? computeBillingCycle(transaction.date, account?.closingDay) : null;
+            const firstBillingCycle = isCard
+                ? (explicitBillingMonth || computeBillingCycle(transaction.date, account?.closingDay))
+                : null;
 
             for (let i = 0; i < installments; i++) {
                 const originalDay = baseDate.getDate();
@@ -447,7 +453,7 @@ export class FinanceManager {
                 createdAt
             });
             if (isCard) {
-                item.billingMonth = computeBillingCycle(item.date, account?.closingDay) || undefined;
+                item.billingMonth = explicitBillingMonth || computeBillingCycle(item.date, account?.closingDay) || undefined;
                 if (!item.billingMonth) delete item.billingMonth;
             } else {
                 delete item.billingMonth;
@@ -494,15 +500,23 @@ export class FinanceManager {
                 : null;
             const isCard = account?.type === 'credit_card';
 
-            if ('accountId' in patch || 'date' in patch) {
+            const explicitBilling = 'billingMonth' in patch
+                ? (/^\d{4}-\d{2}$/.test(String(patch.billingMonth || '').trim()) ? String(patch.billingMonth).trim() : null)
+                : undefined;
+
+            if ('accountId' in patch || 'date' in patch || 'billingMonth' in patch) {
                 if (isCard) {
                     patch.paymentMethod = 'credit_card';
-                    patch.billingMonth = computeBillingCycle(effectiveDate, account.closingDay) || null;
+                    patch.billingMonth = (explicitBilling !== undefined && explicitBilling)
+                        ? explicitBilling
+                        : (computeBillingCycle(effectiveDate, account.closingDay) || null);
                 } else if ('accountId' in patch) {
                     patch.paymentMethod = this._derivePaymentMethod(account, null);
                     patch.billingMonth = null;
                 } else if (prev.paymentMethod === 'credit_card' || prev.billingMonth) {
-                    patch.billingMonth = computeBillingCycle(effectiveDate, account?.closingDay) || null;
+                    patch.billingMonth = (explicitBilling !== undefined && explicitBilling)
+                        ? explicitBilling
+                        : (computeBillingCycle(effectiveDate, account?.closingDay) || null);
                 }
             }
 
