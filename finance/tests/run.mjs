@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 
 import { FinanceManager } from '../js/store/financeManager.js';
+import { HubView } from '../js/ui/hubView.js';
 import { StatsView } from '../js/ui/statsView.js';
 import { toDateString } from '../js/utils/helpers.js';
 import {
@@ -516,6 +517,25 @@ await test('summarizeSharedSpace e CSVs geram rateio mínimo e formato PT-BR', (
     assert.equal(pending.singlePendingSpaceId, 'sp_casa');
     assert.equal(extractInviteCode('https://rafael-reis1.github.io/finance/?join=FIN-8K4P9X'), '8K4P9X');
     assert.ok(buildSharedChargeMessage({ spaceName: 'Casa', debtorName: 'Pedro', amount: 80, receiverPixKey: 'rafael@pix.com' }).includes('rafael@pix.com'));
+
+    // Smoke test de renderização do detalhe do grupo no HubView (sem DOM)
+    const hub = Object.create(HubView.prototype);
+    hub.fm = {
+        currentUid: () => 'u1',
+        sharedSpaces: [casaSpace],
+        sharedEntriesBySpaceId: { sp_casa: casaEntries },
+        accounts: [{ id: 'a1', name: 'Nubank', type: 'checking' }]
+    };
+    hub.selectedGroupId = 'sp_casa';
+    hub.selectedGroupCycle = null;
+    hub.selectedGroupMonth = null;
+    hub.groupKindFilter = 'all';
+    hub.showGroupInvitePanel = true;
+    hub.editingGroupMemberUid = null;
+    hub.editingGroupEntryId = 'x1';
+    hub.settlingSuggestion = null;
+    const html = hub._renderGroupsTab();
+    assert.ok(html.includes('Casa') && html.includes('Alimentação') && html.includes('Salvar alterações'));
 
     const health = evaluateFinancialHealth([], [], [], 80, '2026-12');
     assert.ok(health.score >= 0 && health.score <= 100);

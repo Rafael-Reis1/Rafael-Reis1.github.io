@@ -1160,7 +1160,7 @@ export class HubView {
                             <input type="text" name="amount" value="${editingEntry ? String(editingEntry.amount).replace('.', ',') : ''}" placeholder="Valor (R$)" required>
                             <input type="date" name="date" value="${escapeHtml(editingEntry?.date || todayString())}" required>
                             <select name="category" style="${editingKind === 'expense' ? '' : 'display:none;'}">
-                                ${(CATEGORIES.expense || []).map(catKey => `
+                                ${Object.keys(CATEGORIES.expense || {}).map(catKey => `
                                     <option value="${escapeHtml(catKey)}" ${(editingEntry?.category || 'outros') === catKey ? 'selected' : ''}>${escapeHtml(CATEGORY_NAMES[catKey] || catKey)}</option>
                                 `).join('')}
                             </select>
