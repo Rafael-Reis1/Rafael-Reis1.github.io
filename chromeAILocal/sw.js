@@ -1,4 +1,4 @@
-const CACHE_VERSION = '?v=0101270922';
+const CACHE_VERSION = '?v=0101272013';
 const CACHE_NAME = 'chrome-ai-local-' + CACHE_VERSION.replace(/\W+/g, '');
 
 const CORE_ASSETS = [
