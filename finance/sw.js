@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finance-app-v20261229f';
+const CACHE_NAME = 'finance-app-v20270101a';
 const urlsToCache = [
     '/finance/finance.html',
     '/finance/style.css?v=3112260418f',
@@ -25,6 +25,7 @@ const urlsToCache = [
     '/finance/css/utils/responsive.css?v=3112260418f',
     '/finance/app.js?v=3112260418f',
     '/finance/js/services/firebase.js',
+    '/finance/js/services/txLocalCache.js',
     '/finance/js/utils/constants.js',
     '/finance/js/utils/categoryIcons.js',
     '/finance/js/utils/helpers.js',

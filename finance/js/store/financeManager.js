@@ -1,4 +1,5 @@
 import { auth, db, firebase } from '../services/firebase.js';
+import { txLocalCache } from '../services/txLocalCache.js';
 import { normalize, parseDateOnly, getYearMonth, todayString, tomorrowString, toDateString } from '../utils/helpers.js';
 import { computeBillingCycle, isCreditCardTransaction, isTransactionOverdue, stepYearMonth } from '../domain/planningDomain.js';
 
@@ -20,6 +21,9 @@ export class FinanceManager {
         this.unsubscribeSettingsListener = null;
         this.unsubscribeSharedSpacesListener = null;
         this.sharedEntryUnsubscribers = new Map();
+        this._txMap = new Map();
+        this._txCursor = null;
+        this._txSyncToken = 0;
         this.onSubsUpdateCallback = null;
         this.onPortfolioUpdateCallback = null;
         this.excludedCategories = new Set();
@@ -144,27 +148,237 @@ export class FinanceManager {
         }
     }
 
+    _serverTimestamp() {
+        if (firebase?.firestore?.FieldValue?.serverTimestamp) {
+            return firebase.firestore.FieldValue.serverTimestamp();
+        }
+        return new Date();
+    }
+
+    _extractCursor(rawTs) {
+        if (!rawTs) return null;
+        if (typeof rawTs.seconds === 'number') {
+            return {
+                seconds: rawTs.seconds,
+                nanos: Number(rawTs.nanoseconds || 0)
+            };
+        }
+        if (typeof rawTs.toMillis === 'function') {
+            const ms = rawTs.toMillis();
+            return {
+                seconds: Math.floor(ms / 1000),
+                nanos: (ms % 1000) * 1000000
+            };
+        }
+        return null;
+    }
+
+    _compareCursors(a, b) {
+        if (a.seconds !== b.seconds) return a.seconds - b.seconds;
+        return (a.nanos || 0) - (b.nanos || 0);
+    }
+
+    _computeInitialCursor(maxDocCursor, nowMs = Date.now(), safetyOverlapSec = 60) {
+        const floorSec = Math.max(0, Math.floor(nowMs / 1000) - safetyOverlapSec);
+        if (maxDocCursor && maxDocCursor.seconds >= floorSec) {
+            return maxDocCursor;
+        }
+        return { seconds: floorSec, nanos: 0 };
+    }
+
+    _toFirestoreTimestamp(cursor) {
+        if (firebase?.firestore?.Timestamp) {
+            return new firebase.firestore.Timestamp(cursor.seconds, cursor.nanos || 0);
+        }
+        return new Date(cursor.seconds * 1000);
+    }
+
+    _cleanDocTransaction(docId, data) {
+        if (!data || data.deleted === true) return null;
+        const clean = { id: docId, ...data };
+        delete clean.deleted;
+        delete clean.updatedAt;
+        return clean;
+    }
+
+    _syncTxArrayFromMap() {
+        this.transactions = Array.from(this._txMap.values());
+    }
+
+    _mirrorLocalTxDelta(upserts = [], deleteIds = []) {
+        if (upserts.length === 0 && deleteIds.length === 0) return;
+        for (const id of deleteIds) {
+            this._txMap.delete(id);
+        }
+        for (const tx of upserts) {
+            if (tx && tx.id) {
+                const copy = { ...tx };
+                delete copy.deleted;
+                delete copy.updatedAt;
+                this._txMap.set(tx.id, copy);
+            }
+        }
+        this._syncTxArrayFromMap();
+        const uid = this.currentUid();
+        if (uid) {
+            txLocalCache.applyDeltaForUid(uid, upserts, deleteIds, null).catch(() => {});
+        }
+    }
+
+    _attachFullFallbackTxListener(transactionsRef, syncToken, onUpdateCallback) {
+        if (this._txSyncToken !== syncToken) return;
+        if (this.unsubscribeListener) {
+            this.unsubscribeListener();
+            this.unsubscribeListener = null;
+        }
+        this.unsubscribeListener = transactionsRef.onSnapshot((snapshot) => {
+            if (this._txSyncToken !== syncToken) return;
+            this._txMap.clear();
+            snapshot.docs.forEach((doc) => {
+                const clean = this._cleanDocTransaction(doc.id, doc.data());
+                if (clean) this._txMap.set(clean.id, clean);
+            });
+            this._syncTxArrayFromMap();
+            if (onUpdateCallback) onUpdateCallback();
+        }, (error) => {
+            console.error('Erro no Listener de Transações:', error);
+        });
+    }
+
+    _attachTxDeltaListener(uid, transactionsRef, startCursor, syncToken, onUpdateCallback) {
+        if (this._txSyncToken !== syncToken) return;
+        if (this.unsubscribeListener) {
+            this.unsubscribeListener();
+            this.unsubscribeListener = null;
+        }
+        const startTs = this._toFirestoreTimestamp(startCursor);
+        this.unsubscribeListener = transactionsRef
+            .where('updatedAt', '>', startTs)
+            .onSnapshot({ includeMetadataChanges: true }, (snapshot) => {
+                if (this._txSyncToken !== syncToken) return;
+
+                const upserts = [];
+                const deleteIds = [];
+
+                snapshot.docChanges().forEach((change) => {
+                    const doc = change.doc;
+                    if (change.type === 'removed') {
+                        deleteIds.push(doc.id);
+                        return;
+                    }
+                    const raw = doc.data();
+                    if (raw && raw.deleted === true) {
+                        deleteIds.push(doc.id);
+                    } else {
+                        const clean = this._cleanDocTransaction(doc.id, raw);
+                        if (clean) upserts.push(clean);
+                    }
+                });
+
+                const hasPending = Boolean(snapshot.metadata?.hasPendingWrites);
+                let nextCursor = null;
+                if (!hasPending) {
+                    let maxTs = null;
+                    snapshot.docs.forEach((doc) => {
+                        const c = this._extractCursor(doc.data()?.updatedAt);
+                        if (c && (!maxTs || this._compareCursors(c, maxTs) > 0)) {
+                            maxTs = c;
+                        }
+                    });
+                    if (maxTs && (!this._txCursor || this._compareCursors(maxTs, this._txCursor) > 0)) {
+                        nextCursor = maxTs;
+                        this._txCursor = maxTs;
+                    }
+                }
+
+                if (upserts.length === 0 && deleteIds.length === 0 && !nextCursor) {
+                    return;
+                }
+
+                if (upserts.length > 0 || deleteIds.length > 0) {
+                    deleteIds.forEach((id) => this._txMap.delete(id));
+                    upserts.forEach((tx) => this._txMap.set(tx.id, tx));
+                    this._syncTxArrayFromMap();
+                    if (onUpdateCallback) onUpdateCallback();
+                }
+
+                txLocalCache.applyDeltaForUid(uid, upserts, deleteIds, nextCursor).catch(() => {});
+            }, (error) => {
+                console.error('Erro no Delta Listener de Transações:', error);
+            });
+    }
+
+    async _startTransactionsMirrorAndDeltaSync(uid, transactionsRef, syncToken, onUpdateCallback) {
+        const cached = await txLocalCache.loadUserState(uid);
+        if (this._txSyncToken !== syncToken) return;
+
+        if (!cached) {
+            this._attachFullFallbackTxListener(transactionsRef, syncToken, onUpdateCallback);
+            return;
+        }
+
+        if (cached.cursor && cached.cursor.bootstrapped) {
+            this._txMap.clear();
+            cached.transactions.forEach((tx) => {
+                if (tx && tx.id) this._txMap.set(tx.id, tx);
+            });
+            this._syncTxArrayFromMap();
+            if (onUpdateCallback) onUpdateCallback();
+
+            const startCursor = {
+                seconds: Number(cached.cursor.cursorSeconds) || 0,
+                nanos: Number(cached.cursor.cursorNanos) || 0
+            };
+            this._txCursor = startCursor;
+            this._attachTxDeltaListener(uid, transactionsRef, startCursor, syncToken, onUpdateCallback);
+            return;
+        }
+
+        // 1º acesso neste navegador: 1 carga completa única (traz lançamentos antigos sem updatedAt)
+        try {
+            const snap = await transactionsRef.get();
+            if (this._txSyncToken !== syncToken) return;
+
+            this._txMap.clear();
+            let maxDocCursor = null;
+            snap.docs.forEach((doc) => {
+                const raw = doc.data();
+                const c = this._extractCursor(raw?.updatedAt);
+                if (c && (!maxDocCursor || this._compareCursors(c, maxDocCursor) > 0)) {
+                    maxDocCursor = c;
+                }
+                const clean = this._cleanDocTransaction(doc.id, raw);
+                if (clean) this._txMap.set(clean.id, clean);
+            });
+
+            this._syncTxArrayFromMap();
+            const initialCursor = this._computeInitialCursor(maxDocCursor);
+            this._txCursor = initialCursor;
+            await txLocalCache.replaceAllForUid(uid, this.transactions, initialCursor);
+            if (this._txSyncToken !== syncToken) return;
+
+            if (onUpdateCallback) onUpdateCallback();
+            this._attachTxDeltaListener(uid, transactionsRef, initialCursor, syncToken, onUpdateCallback);
+        } catch (error) {
+            console.warn('Fallback de transações (bootstrap offline/erro):', error);
+            this._attachFullFallbackTxListener(transactionsRef, syncToken, onUpdateCallback);
+        }
+    }
+
     async initListener(user, onUpdateCallback) {
         if (!user) return;
 
         await this.migrateLegacyData(user);
 
         this.stopListener();
+        const syncToken = ++this._txSyncToken;
 
         await this.fetchSettings(user.uid);
+        if (this._txSyncToken !== syncToken) return;
 
         const transactionsRef = db.collection('finance_data').doc(user.uid).collection('transactions');
 
-        this.unsubscribeListener = transactionsRef.onSnapshot((snapshot) => {
-            this.transactions = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-
-            if (onUpdateCallback) onUpdateCallback();
-        }, (error) => {
-            console.error('Erro no Listener de Transações:', error);
-        });
+        this._startTransactionsMirrorAndDeltaSync(user.uid, transactionsRef, syncToken, onUpdateCallback);
 
         const subsRef = db.collection('finance_data').doc(user.uid).collection('subscriptions');
 
@@ -240,6 +454,8 @@ export class FinanceManager {
     }
 
     stopListener() {
+        this._txSyncToken++;
+        this._txCursor = null;
         if (this.unsubscribeListener) {
             this.unsubscribeListener();
             this.unsubscribeListener = null;
@@ -289,6 +505,8 @@ export class FinanceManager {
     }
 
     clear() {
+        this._txMap.clear();
+        this._txCursor = null;
         this.transactions = [];
         this.subscriptions = [];
         this.accounts = [];
@@ -327,7 +545,11 @@ export class FinanceManager {
 
                         const docId = (typeof t.id === 'string' && t.id) ? t.id : this.generateId();
                         const ref = userRef.collection('transactions').doc(docId);
-                        batch.set(ref, data);
+                        batch.set(ref, {
+                            ...data,
+                            deleted: false,
+                            updatedAt: this._serverTimestamp()
+                        });
                     });
 
                     await batch.commit();
@@ -461,7 +683,7 @@ export class FinanceManager {
             transactionsToAdd.push(item);
         }
 
-        this.transactions.push(...transactionsToAdd);
+        this._mirrorLocalTxDelta(transactionsToAdd, []);
 
         if (this.currentUid()) {
             const batch = db.batch();
@@ -469,7 +691,11 @@ export class FinanceManager {
 
             transactionsToAdd.forEach(t => {
                 const ref = userRef.doc(t.id);
-                batch.set(ref, t);
+                batch.set(ref, {
+                    ...t,
+                    deleted: false,
+                    updatedAt: this._serverTimestamp()
+                });
             });
 
             if (navigator.onLine) {
@@ -524,13 +750,16 @@ export class FinanceManager {
             if (!localMerged.accountId) delete localMerged.accountId;
             if (!localMerged.paymentMethod) delete localMerged.paymentMethod;
             if (!localMerged.billingMonth) delete localMerged.billingMonth;
-            this.transactions[index] = localMerged;
+            this._mirrorLocalTxDelta([localMerged], []);
 
             if (this.currentUid()) {
                 const ref = db.collection('finance_data').doc(this.currentUid())
                     .collection('transactions').doc(id);
 
-                const firestorePatch = {};
+                const firestorePatch = {
+                    deleted: false,
+                    updatedAt: this._serverTimestamp()
+                };
                 const del = firebase?.firestore?.FieldValue?.delete ? () => firebase.firestore.FieldValue.delete() : () => null;
                 Object.entries(patch).forEach(([k, v]) => {
                     if (v === undefined) return;
@@ -548,7 +777,7 @@ export class FinanceManager {
 
                 if (!navigator.onLine && onOffline) onOffline();
             }
-            return this.transactions[index];
+            return localMerged;
         }
         return null;
     }
@@ -558,9 +787,14 @@ export class FinanceManager {
         if (cleanIds.length === 0) return 0;
         const idSet = new Set(cleanIds);
 
+        const localUpdated = [];
         this.transactions.forEach(t => {
-            if (idSet.has(t.id)) t.isPaid = paid === true;
+            if (idSet.has(t.id)) {
+                const updated = { ...t, isPaid: paid === true };
+                localUpdated.push(updated);
+            }
         });
+        this._mirrorLocalTxDelta(localUpdated, []);
 
         const uid = this.currentUid();
         if (uid && db) {
@@ -568,7 +802,10 @@ export class FinanceManager {
             for (let i = 0; i < cleanIds.length; i += 450) {
                 const batch = db.batch();
                 cleanIds.slice(i, i + 450).forEach(id => {
-                    batch.update(col.doc(id), { isPaid: paid === true });
+                    batch.update(col.doc(id), {
+                        isPaid: paid === true,
+                        updatedAt: this._serverTimestamp()
+                    });
                 });
                 await batch.commit();
             }
@@ -603,9 +840,8 @@ export class FinanceManager {
                 .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
         }
 
-        this.transactions = this.transactions.filter(t => !idsToDelete.has(t.id));
-
         const updatesToRemaining = [];
+        const localUpdatedRemaining = [];
         if (remainingTransactions.length > 0) {
             const newTotal = remainingTransactions.length;
             remainingTransactions.forEach((t, index) => {
@@ -614,9 +850,13 @@ export class FinanceManager {
                 const baseDescription = t.description.replace(/\s*\(\d+\/\d+\)$/, '');
                 const newDescription = `${baseDescription} (${newCurrent}/${newTotal})`;
 
-                t.description = newDescription;
-                t.installmentCurrent = newCurrent;
-                t.installmentTotal = newTotal;
+                const updatedTx = {
+                    ...t,
+                    description: newDescription,
+                    installmentCurrent: newCurrent,
+                    installmentTotal: newTotal
+                };
+                localUpdatedRemaining.push(updatedTx);
 
                 updatesToRemaining.push({
                     id: t.id,
@@ -627,13 +867,20 @@ export class FinanceManager {
             });
         }
 
+        this._mirrorLocalTxDelta(localUpdatedRemaining, Array.from(idsToDelete));
+
         if (this.currentUid()) {
             const batch = db.batch();
             const userRef = db.collection('finance_data').doc(this.currentUid()).collection('transactions');
+            const tombstone = {
+                deleted: true,
+                isPaid: true,
+                updatedAt: this._serverTimestamp()
+            };
 
             transactionsToDelete.forEach(t => {
                 const ref = userRef.doc(t.id);
-                batch.delete(ref);
+                batch.set(ref, tombstone, { merge: true });
             });
 
             updatesToRemaining.forEach(updateData => {
@@ -641,7 +888,8 @@ export class FinanceManager {
                 batch.update(ref, {
                     description: updateData.description,
                     installmentCurrent: updateData.installmentCurrent,
-                    installmentTotal: updateData.installmentTotal
+                    installmentTotal: updateData.installmentTotal,
+                    updatedAt: this._serverTimestamp()
                 });
             });
 
@@ -847,20 +1095,24 @@ export class FinanceManager {
         const index = this.transactions.findIndex(t => t.id === id);
         if (index !== -1) {
             const currentPaid = this.transactions[index].isPaid || false;
-            this.transactions[index].isPaid = !currentPaid;
+            const updatedTx = { ...this.transactions[index], isPaid: !currentPaid };
+            this._mirrorLocalTxDelta([updatedTx], []);
 
             if (this.currentUid()) {
                 const ref = db.collection('finance_data').doc(this.currentUid())
                     .collection('transactions').doc(id);
 
-                ref.update({ isPaid: !currentPaid }).catch((e) => {
+                ref.update({
+                    isPaid: !currentPaid,
+                    updatedAt: this._serverTimestamp()
+                }).catch((e) => {
                     console.error(e);
                     if (onSyncError) onSyncError();
                 });
 
                 if (!navigator.onLine && onOffline) onOffline();
             }
-            return this.transactions[index];
+            return updatedTx;
         }
         return null;
     }
@@ -1195,7 +1447,11 @@ export class FinanceManager {
         for (let i = 0; i < items.length; i += 500) {
             const chunk = items.slice(i, i + 500);
             const batch = db.batch();
-            chunk.forEach(t => batch.set(collectionRef.doc(t.id), t));
+            chunk.forEach(t => batch.set(collectionRef.doc(t.id), {
+                ...t,
+                deleted: false,
+                updatedAt: this._serverTimestamp()
+            }));
 
             try {
                 await batch.commit();
@@ -1210,6 +1466,7 @@ export class FinanceManager {
             written += chunk.length;
         }
 
+        this._mirrorLocalTxDelta(items, []);
         return written;
     }
 
@@ -1221,14 +1478,20 @@ export class FinanceManager {
         try {
             const collectionRef = db.collection('finance_data').doc(uid).collection('transactions');
             const snapshot = await collectionRef.get();
-            const obsolete = snapshot.docs.filter(doc => !keepIds.has(doc.id));
+            const obsolete = snapshot.docs.filter(doc => !keepIds.has(doc.id) && doc.data()?.deleted !== true);
+            const tombstone = {
+                deleted: true,
+                isPaid: true,
+                updatedAt: this._serverTimestamp()
+            };
 
             for (let i = 0; i < obsolete.length; i += 500) {
                 const batch = db.batch();
-                obsolete.slice(i, i + 500).forEach(doc => batch.delete(doc.ref));
+                obsolete.slice(i, i + 500).forEach(doc => batch.set(doc.ref, tombstone, { merge: true }));
                 await batch.commit();
                 deleted += Math.min(500, obsolete.length - i);
             }
+            this._mirrorLocalTxDelta([], obsolete.map(d => d.id));
         } catch (error) {
             console.error('Limpeza de transações antigas incompleta:', error);
         }
@@ -1627,13 +1890,17 @@ export class FinanceManager {
                 const batch = db.batch();
                 const transactionsRef = userRef.collection('transactions');
 
-                transactions.forEach(t => batch.set(transactionsRef.doc(t.id), t));
+                transactions.forEach(t => batch.set(transactionsRef.doc(t.id), {
+                    ...t,
+                    deleted: false,
+                    updatedAt: this._serverTimestamp()
+                }));
                 batch.update(userRef.collection('subscriptions').doc(sub.id), { lastGenerated });
 
                 await batch.commit();
 
                 if (transactions.length > 0) {
-                    this.transactions.push(...transactions);
+                    this._mirrorLocalTxDelta(transactions, []);
                     generated += transactions.length;
                 }
             }
