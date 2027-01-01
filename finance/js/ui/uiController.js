@@ -9,7 +9,9 @@ import {
     buildPersonalCsv,
     computeBillingCycle,
     computePortfolioSummary,
+    computeSharedPendingOverview,
     evaluateFinancialHealth,
+    extractInviteCode,
     formatYm,
     fullMonthLabel,
     isCreditCardTransaction,
@@ -1735,6 +1737,27 @@ export class UIController {
         const goalsCount = this.fm.goals.length;
         const invCount = this.fm.investments.length;
         const groupsCount = this.fm.sharedSpaces.length;
+        const sharedPending = computeSharedPendingOverview(
+            this.fm.sharedSpaces,
+            this.fm.sharedEntriesBySpaceId,
+            this.fm.currentUid(),
+            now
+        );
+        const groupsSubtitle = sharedPending.totalOwedByMe > 0.01 && sharedPending.totalOwedToMe > 0.01
+            ? `Pagar ${fmt(sharedPending.totalOwedByMe)} · Receber ${fmt(sharedPending.totalOwedToMe)}`
+            : sharedPending.totalOwedByMe > 0.01
+                ? `A acertar: ${fmt(sharedPending.totalOwedByMe)}`
+                : sharedPending.totalOwedToMe > 0.01
+                    ? `A receber: ${fmt(sharedPending.totalOwedToMe)}`
+                    : 'Contas conjuntas & Vaquinhas';
+        const groupsBadgeClass = sharedPending.totalOwedByMe > 0.01
+            ? 'warning'
+            : sharedPending.totalOwedToMe > 0.01
+                ? 'positive'
+                : '';
+        const groupsBadgeLabel = sharedPending.hasPending
+            ? `${sharedPending.pendingSpaceCount} pendente${sharedPending.pendingSpaceCount === 1 ? '' : 's'} →`
+            : 'Abrir →';
 
         this.hubOverviewStrip.style.display = 'grid';
         this.hubOverviewStrip.innerHTML = `
@@ -1766,9 +1789,9 @@ export class UIController {
                 <div>
                     <div class="hub-kpi-label">Grupos</div>
                     <div class="hub-kpi-value">${groupsCount} ${groupsCount === 1 ? 'grupo' : 'grupos'}</div>
-                    <div class="hub-muted">Contas conjuntas & Vaquinhas</div>
+                    <div class="hub-muted">${groupsSubtitle}</div>
                 </div>
-                <span class="hub-badge">Abrir →</span>
+                <span class="hub-badge ${groupsBadgeClass}">${groupsBadgeLabel}</span>
             </div>
         `;
     }
@@ -2996,6 +3019,22 @@ export class UIController {
                     const newUrl = window.location.pathname;
                     window.history.replaceState({}, document.title, newUrl);
                 }).catch(e => console.error(e));
+            }
+            const joinParam = urlParams.get('join');
+            if (joinParam) {
+                const cleanCode = extractInviteCode(`?join=${joinParam}`) || joinParam;
+                window.history.replaceState({}, document.title, window.location.pathname);
+                this.fm.joinSharedSpaceByCode(cleanCode).then((joined) => {
+                    this.showToast(`Você entrou em '${joined.name}'!`, 'success');
+                    if (this.hubView) {
+                        this.hubView.selectedGroupId = joined.id;
+                        this.hubView.selectedGroupCycle = null;
+                        this.hubView.selectedGroupMonth = null;
+                    }
+                    this.switchMainTab('groups');
+                }).catch(e => {
+                    this.showToast(e?.message || 'Não foi possível entrar no grupo pelo convite.', 'error');
+                });
             }
 
             setTimeout(() => {

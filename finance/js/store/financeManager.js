@@ -438,6 +438,7 @@ export class FinanceManager {
                     }
                 }
                 spaces.forEach(sp => {
+                    this._syncSharedMemberProfileIfChanged(sp, user);
                     if (!this.sharedEntryUnsubscribers.has(sp.id)) {
                         const unsub = db.collection('shared_spaces').doc(sp.id).collection('entries')
                             .onSnapshot((entrySnap) => {
@@ -2050,37 +2051,99 @@ export class FinanceManager {
         }
     }
 
-    async createSharedSpace({ name, type = 'joint_account', description = '', goalAmount = null }) {
+    _syncSharedMemberProfileIfChanged(space, user) {
+        if (!db || !space?.id || !user?.uid) return;
+        const current = space.members?.[user.uid];
+        if (!current) return;
+        const latestName = String(user.displayName || '').trim()
+            || (user.email ? user.email.split('@')[0] : '')
+            || current.displayName
+            || 'Membro';
+        const latestPhoto = user.photoURL || null;
+        const latestEmail = user.email || current.email || '';
+        if (current.displayName === latestName && (current.photoUrl || null) === latestPhoto && (current.email || '') === latestEmail) {
+            return;
+        }
+        db.collection('shared_spaces').doc(space.id).update({
+            [`members.${user.uid}`]: {
+                ...current,
+                uid: user.uid,
+                displayName: latestName,
+                email: latestEmail,
+                photoUrl: latestPhoto
+            }
+        }).catch(() => {});
+    }
+
+    _getSavedPixKey() {
+        try {
+            const v = localStorage.getItem('koban_user_pix_key');
+            return v && v.trim() ? v.trim() : null;
+        } catch {
+            return null;
+        }
+    }
+
+    _setSavedPixKey(pixKey) {
+        try {
+            const clean = String(pixKey || '').trim();
+            if (clean) localStorage.setItem('koban_user_pix_key', clean);
+            else localStorage.removeItem('koban_user_pix_key');
+        } catch {}
+    }
+
+    async createSharedSpace({
+        name,
+        type = 'joint_account',
+        description = '',
+        goalAmount = null,
+        colorHex = 0xFF5C8CE6,
+        closingDay = null,
+        dueDay = null,
+        creditLimit = null
+    }) {
         const user = auth?.currentUser;
         if (!user || !db) throw new Error('Faça login com o Google para criar um grupo.');
         const now = new Date().toISOString();
         const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         let inviteCode = '';
         for (let i = 0; i < 6; i++) inviteCode += alphabet[Math.floor(Math.random() * alphabet.length)];
+        const savedPix = this._getSavedPixKey();
+
+        const ownerObj = {
+            uid: user.uid,
+            displayName: user.displayName || user.email?.split('@')[0] || 'Você',
+            email: user.email || '',
+            photoUrl: user.photoURL || null,
+            role: 'owner',
+            joinedAt: now
+        };
+        if (savedPix) ownerObj.pixKey = savedPix;
 
         const space = {
             id: this.generateId(),
             name: String(name || '').trim(),
             type,
             description: String(description || '').trim(),
-            colorHex: 0xFF5C8CE6,
+            colorHex: Number(colorHex) || 0xFF5C8CE6,
             ownerUid: user.uid,
             inviteCode,
             memberUids: [user.uid],
             members: {
-                [user.uid]: {
-                    uid: user.uid,
-                    displayName: user.displayName || user.email?.split('@')[0] || 'Você',
-                    email: user.email || '',
-                    photoUrl: user.photoURL || null,
-                    role: 'owner',
-                    joinedAt: now
-                }
+                [user.uid]: ownerObj
             },
-            goalAmount: goalAmount ? Math.round(Number(goalAmount) * 100) / 100 : null,
+            goalAmount: goalAmount && Number(goalAmount) > 0 ? Math.round(Number(goalAmount) * 100) / 100 : null,
             createdAt: now,
             updatedAt: now
         };
+        if (type === 'shared_card') {
+            const cDay = Number(closingDay);
+            const dDay = Number(dueDay);
+            const limit = Number(creditLimit);
+            if (Number.isInteger(cDay) && cDay >= 1 && cDay <= 28) space.closingDay = cDay;
+            if (Number.isInteger(dDay) && dDay >= 1 && dDay <= 28) space.dueDay = dDay;
+            if (Number.isFinite(limit) && limit > 0) space.creditLimit = Math.round(limit * 100) / 100;
+        }
         await db.collection('shared_spaces').doc(space.id).set(space);
         return space;
     }
@@ -2094,7 +2157,11 @@ export class FinanceManager {
         if (snap.empty) throw new Error('Nenhum grupo encontrado com este código.');
         const doc = snap.docs[0];
         const data = { id: doc.id, ...doc.data() };
+        if (Array.isArray(data.memberUids) && data.memberUids.includes(user.uid)) {
+            return data;
+        }
         const now = new Date().toISOString();
+        const savedPix = this._getSavedPixKey();
         const memberObj = {
             uid: user.uid,
             displayName: user.displayName || user.email?.split('@')[0] || 'Membro',
@@ -2103,6 +2170,7 @@ export class FinanceManager {
             role: 'member',
             joinedAt: now
         };
+        if (savedPix) memberObj.pixKey = savedPix;
         await doc.ref.update({
             memberUids: firebase.firestore.FieldValue.arrayUnion(user.uid),
             [`members.${user.uid}`]: memberObj,
@@ -2111,32 +2179,226 @@ export class FinanceManager {
         return data;
     }
 
-    async saveSharedEntry(space, { kind = 'expense', description, amount, date, category = 'outros', recipientUid = null, recipientName = null }) {
+    async addSharedGuestMember(spaceId, displayName, pixKey = null) {
+        const user = auth?.currentUser;
+        if (!user || !db || !spaceId) throw new Error('Faça login para adicionar participante.');
+        const cleanName = String(displayName || '').trim();
+        if (!cleanName) throw new Error('Informe o nome do participante.');
+        const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+        let suffix = '';
+        for (let i = 0; i < 8; i++) suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+        const guestUid = `guest_${suffix}`;
+        const now = new Date().toISOString();
+        const guestObj = {
+            uid: guestUid,
+            displayName: cleanName,
+            email: '',
+            role: 'member',
+            joinedAt: now,
+            isGuest: true
+        };
+        const cleanPix = String(pixKey || '').trim();
+        if (cleanPix) guestObj.pixKey = cleanPix;
+        await db.collection('shared_spaces').doc(spaceId).update({
+            memberUids: firebase.firestore.FieldValue.arrayUnion(guestUid),
+            [`members.${guestUid}`]: guestObj,
+            updatedAt: now
+        });
+        return guestObj;
+    }
+
+    async updateSharedMember(spaceId, memberUid, { displayName = null, pixKey = null } = {}) {
+        const user = auth?.currentUser;
+        if (!user || !db || !spaceId || !memberUid) return;
+        const updates = { updatedAt: new Date().toISOString() };
+        const cleanName = displayName != null ? String(displayName).trim() : '';
+        if (cleanName) updates[`members.${memberUid}.displayName`] = cleanName;
+        if (pixKey !== undefined) {
+            const cleanPix = String(pixKey || '').trim();
+            updates[`members.${memberUid}.pixKey`] = cleanPix
+                ? cleanPix
+                : firebase.firestore.FieldValue.delete();
+            if (memberUid === user.uid) this._setSavedPixKey(cleanPix);
+        }
+        await db.collection('shared_spaces').doc(spaceId).update(updates);
+    }
+
+    async removeSharedGuestMember(spaceId, guestUid) {
+        const user = auth?.currentUser;
+        if (!user || !db || !spaceId || !guestUid) return;
+        await db.collection('shared_spaces').doc(spaceId).update({
+            memberUids: firebase.firestore.FieldValue.arrayRemove(guestUid),
+            [`members.${guestUid}`]: firebase.firestore.FieldValue.delete(),
+            updatedAt: new Date().toISOString()
+        });
+    }
+
+    async claimSharedGuestMember(space, guestUid) {
+        const user = auth?.currentUser;
+        if (!user || !db || !space?.id || !guestUid || guestUid === user.uid) return;
+        const spaceRef = db.collection('shared_spaces').doc(space.id);
+        const entriesSnap = await spaceRef.collection('entries').get();
+        const userName = space.members?.[user.uid]?.displayName || user.displayName || user.email?.split('@')[0] || 'Membro';
+
+        const toRewrite = [];
+        entriesSnap.docs.forEach(doc => {
+            const e = doc.data() || {};
+            const pList = Array.isArray(e.participantUids) ? e.participantUids : [];
+            const shares = (e.customShares && typeof e.customShares === 'object') ? e.customShares : null;
+            const touches = e.paidByUid === guestUid || e.recipientUid === guestUid || pList.includes(guestUid) || (shares && Object.prototype.hasOwnProperty.call(shares, guestUid));
+            if (!touches) return;
+
+            const next = { ...e };
+            if (next.paidByUid === guestUid) {
+                next.paidByUid = user.uid;
+                next.paidByName = userName;
+            }
+            if (next.recipientUid === guestUid) {
+                next.recipientUid = user.uid;
+                next.recipientName = userName;
+            }
+            if (pList.length > 0) {
+                next.participantUids = Array.from(new Set(pList.map(u => (u === guestUid ? user.uid : u))));
+            }
+            if (shares && Object.prototype.hasOwnProperty.call(shares, guestUid)) {
+                const nextShares = {};
+                Object.entries(shares).forEach(([k, v]) => {
+                    const tk = k === guestUid ? user.uid : k;
+                    nextShares[tk] = Math.round(((Number(nextShares[tk]) || 0) + (Number(v) || 0)) * 100) / 100;
+                });
+                next.customShares = nextShares;
+            }
+            toRewrite.push([doc.ref, next]);
+        });
+
+        for (let i = 0; i < toRewrite.length; i += 400) {
+            const batch = db.batch();
+            toRewrite.slice(i, i + 400).forEach(([ref, payload]) => batch.set(ref, payload));
+            await batch.commit();
+        }
+
+        const spaceUpdates = {
+            memberUids: firebase.firestore.FieldValue.arrayRemove(guestUid),
+            [`members.${guestUid}`]: firebase.firestore.FieldValue.delete(),
+            updatedAt: new Date().toISOString()
+        };
+        const guestPix = space.members?.[guestUid]?.pixKey;
+        if (!space.members?.[user.uid]?.pixKey && guestPix) {
+            spaceUpdates[`members.${user.uid}.pixKey`] = guestPix;
+        }
+        await spaceRef.update(spaceUpdates);
+    }
+
+    async saveSharedEntry(space, {
+        id = null,
+        kind = 'expense',
+        description,
+        amount,
+        date,
+        category = 'outros',
+        paidByUid = null,
+        paidByName = null,
+        recipientUid = null,
+        recipientName = null,
+        participantUids = null,
+        splitMode = 'equal',
+        customShares = null,
+        billingMonth = null,
+        personalAccountId = null,
+        linkedPersonal = false
+    }) {
         const user = auth?.currentUser;
         if (!user || !db || !space?.id) throw new Error('Faça login para lançar no grupo.');
+        const existing = id ? (this.sharedEntriesBySpaceId[space.id] || []).find(e => e.id === id) : null;
         const entryDate = date || todayString();
+        const effectivePayerUid = paidByUid || user.uid;
+        const effectivePayerName = paidByName
+            || space.members?.[effectivePayerUid]?.displayName
+            || (effectivePayerUid === user.uid ? (user.displayName || 'Você') : 'Membro');
+        const cleanAmount = Math.round((Number(amount) || 0) * 100) / 100;
+        const cleanDesc = String(description || '').trim();
+
+        const targetPersonalAcc = (!id && personalAccountId)
+            ? (this.accounts || []).find(a => a.id === personalAccountId && !a.archived) || null
+            : null;
+        const willRecordPersonal = Boolean(targetPersonalAcc) && (() => {
+            const isCard = targetPersonalAcc.type === 'credit_card';
+            const isReceiving = kind === 'settlement' && recipientUid === user.uid;
+            const isPaying = !isReceiving && effectivePayerUid === user.uid;
+            return (isReceiving && !isCard) || isPaying;
+        })();
+
+        const linkedSet = new Set(Array.isArray(existing?.linkedPersonalByUids) ? existing.linkedPersonalByUids : []);
+        if (willRecordPersonal || linkedPersonal) linkedSet.add(user.uid);
+
+        const effectiveSplitMode = (kind === 'expense' && (splitMode === 'exact' || splitMode === 'percent')) ? splitMode : 'equal';
+        const cleanCustomShares = {};
+        if (effectiveSplitMode !== 'equal' && customShares && typeof customShares === 'object') {
+            Object.entries(customShares).forEach(([uid, val]) => {
+                const n = Number(val);
+                if (uid && Number.isFinite(n) && n > 0) cleanCustomShares[uid] = Math.round(n * 100) / 100;
+            });
+        }
+        const hasCustomShares = Object.keys(cleanCustomShares).length > 0;
+        const effectiveParticipants = kind === 'expense'
+            ? (hasCustomShares
+                ? Object.keys(cleanCustomShares)
+                : (Array.isArray(participantUids) && participantUids.length > 0 ? participantUids : (space.memberUids || [effectivePayerUid])))
+            : [];
+
         const entry = {
-            id: this.generateId(),
+            id: id || this.generateId(),
             spaceId: space.id,
-            description: String(description || '').trim(),
-            amount: Math.round((Number(amount) || 0) * 100) / 100,
+            description: cleanDesc,
+            amount: cleanAmount,
             date: entryDate,
             kind,
             category: category || 'outros',
-            paidByUid: user.uid,
-            paidByName: space.members?.[user.uid]?.displayName || user.displayName || 'Você',
-            participantUids: kind === 'expense' ? (space.memberUids || [user.uid]) : [],
-            createdByUid: user.uid,
-            createdAt: new Date().toISOString()
+            paidByUid: effectivePayerUid,
+            paidByName: effectivePayerName,
+            participantUids: effectiveParticipants,
+            createdByUid: existing?.createdByUid || user.uid,
+            createdAt: existing?.createdAt || new Date().toISOString()
         };
+        if (effectiveSplitMode !== 'equal' && hasCustomShares) {
+            entry.splitMode = effectiveSplitMode;
+            entry.customShares = cleanCustomShares;
+        }
+        if (linkedSet.size > 0) {
+            entry.linkedPersonalByUids = Array.from(linkedSet);
+        }
         if (kind === 'settlement' && recipientUid) {
             entry.recipientUid = recipientUid;
             entry.recipientName = recipientName || space.members?.[recipientUid]?.displayName || 'Membro';
         }
-        if (space.type === 'shared_card' && kind === 'expense') {
-            entry.billingMonth = computeBillingCycle(entryDate, space.closingDay) || null;
+        if (space.type === 'shared_card' && (kind === 'expense' || kind === 'settlement')) {
+            const explicit = typeof billingMonth === 'string' && /^\d{4}-\d{2}$/.test(billingMonth.trim())
+                ? billingMonth.trim()
+                : (existing?.billingMonth || null);
+            entry.billingMonth = explicit || computeBillingCycle(entryDate, space.closingDay) || null;
         }
         await db.collection('shared_spaces').doc(space.id).collection('entries').doc(entry.id).set(entry);
+
+        if (targetPersonalAcc && willRecordPersonal) {
+            const isCard = targetPersonalAcc.type === 'credit_card';
+            const isReceivingSettlement = kind === 'settlement' && recipientUid === user.uid;
+            const txType = isReceivingSettlement ? 'income' : 'expense';
+            const txCategory = isReceivingSettlement
+                ? 'outros_receita'
+                : (kind === 'expense' ? (category || 'outros') : 'outros');
+            const txDesc = (kind === 'settlement' || kind === 'contribution')
+                ? `${cleanDesc} · ${space.name}`
+                : cleanDesc;
+            this.add({
+                description: txDesc,
+                amount: cleanAmount,
+                date: entryDate,
+                type: txType,
+                category: txCategory,
+                accountId: targetPersonalAcc.id,
+                isPaid: !isCard
+            });
+        }
         return entry;
     }
 
@@ -2144,7 +2406,7 @@ export class FinanceManager {
         const space = (this.sharedSpaces || []).find(s => s.id === spaceId);
         if (!space) return null;
         const kind = (type === 'income' && space.type !== 'shared_card') ? 'contribution' : 'expense';
-        return this.saveSharedEntry(space, { kind, description, amount, date, category });
+        return this.saveSharedEntry(space, { kind, description, amount, date, category, linkedPersonal: true });
     }
 
     async deleteSharedEntry(spaceId, entryId) {

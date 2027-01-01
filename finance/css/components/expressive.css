@@ -408,11 +408,11 @@ a:focus-visible,
     display: flex;
     flex-wrap: wrap;
     gap: 0.85rem;
-    margin-bottom: 1.15rem;
+    margin-bottom: 0.85rem;
 }
 
 .summary-card {
-    flex: 1 1 215px;
+    flex: 1 1 calc(25% - 0.85rem);
     min-width: 0;
     padding: 1.2rem 1.3rem;
     border-radius: 26px;
@@ -421,7 +421,6 @@ a:focus-visible,
 }
 
 .summary-card.balance {
-    flex: 1.35 1 260px;
     background: var(--primary-container);
     border-color: transparent;
 }
@@ -434,7 +433,7 @@ a:focus-visible,
 
 .summary-card.balance .card-value {
     color: var(--on-primary-container);
-    font-size: 1.85rem;
+    font-size: clamp(1.38rem, 1.75vw, 1.7rem);
     font-weight: 700;
     letter-spacing: -0.025em;
 }
@@ -2045,6 +2044,11 @@ a:focus-visible,
 /* --- Responsividade --- */
 
 @media (max-width: 1080px) {
+    .summary-card,
+    .summary-card.balance {
+        flex: 1 1 calc(50% - 0.85rem);
+    }
+
     .hub-overview-strip {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

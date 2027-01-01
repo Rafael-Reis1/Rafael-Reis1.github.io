@@ -6,14 +6,19 @@ import {
     INVESTMENT_CATEGORY_LABELS,
     SHARED_SPACE_TYPE_LABELS,
     buildPersonalCsv,
+    buildSharedChargeMessage,
+    buildSharedInviteLink,
     buildSharedSpaceCsv,
+    computeBillingCycle,
     computeCardInvoices,
     computeCashFlowForecast,
     computePortfolioSummary,
     evaluateCategoryBudgets,
     evaluateFinancialHealth,
+    extractInviteCode,
     formatYm,
     longMonthLabel,
+    stepYearMonth,
     summarizeSavingsGoals,
     summarizeSharedSpace
 } from '../domain/planningDomain.js';
@@ -34,6 +39,13 @@ export class HubView {
         this.activeTab = 'health'; // 'health' | 'wallet' | 'goals' | 'groups'
         this.healthYm = formatYm(now.getFullYear(), now.getMonth() + 1);
         this.selectedGroupId = null;
+        this.selectedGroupCycle = null;
+        this.selectedGroupMonth = null;
+        this.groupKindFilter = 'all';
+        this.showGroupInvitePanel = false;
+        this.editingGroupMemberUid = null;
+        this.editingGroupEntryId = null;
+        this.settlingSuggestion = null;
         this.inspectingCardId = null;
         this.selectedInvoiceCycle = null;
 
@@ -65,6 +77,13 @@ export class HubView {
                 if (!btn) return;
                 this.activeTab = btn.dataset.hubTab;
                 this.selectedGroupId = null;
+                this.selectedGroupCycle = null;
+                this.selectedGroupMonth = null;
+                this.groupKindFilter = 'all';
+                this.showGroupInvitePanel = false;
+                this.editingGroupMemberUid = null;
+                this.editingGroupEntryId = null;
+                this.settlingSuggestion = null;
                 this.inspectingCardId = null;
                 this.selectedInvoiceCycle = null;
                 this.render();
@@ -80,6 +99,13 @@ export class HubView {
     open(tab = 'health') {
         this.activeTab = tab;
         this.selectedGroupId = null;
+        this.selectedGroupCycle = null;
+        this.selectedGroupMonth = null;
+        this.groupKindFilter = 'all';
+        this.showGroupInvitePanel = false;
+        this.editingGroupMemberUid = null;
+        this.editingGroupEntryId = null;
+        this.settlingSuggestion = null;
         this.inspectingCardId = null;
         this.selectedInvoiceCycle = null;
         if (this.pageContent && typeof this.options.onNavigateTab === 'function') {
@@ -828,15 +854,58 @@ export class HubView {
         const uid = this.fm.currentUid();
         const spaces = this.fm.sharedSpaces || [];
         const activeSpace = spaces.find(s => s.id === this.selectedGroupId) || null;
+        const activeAccounts = (this.fm.accounts || []).filter(a => !a.archived);
+        const payAccounts = activeAccounts
+            .filter(a => a.type !== 'benefit')
+            .sort((a, b) => (a.type === 'credit_card' ? 1 : 0) - (b.type === 'credit_card' ? 1 : 0));
+        const receiveAccounts = activeAccounts.filter(a => a.type !== 'credit_card' && a.type !== 'benefit');
 
         if (activeSpace) {
-            const entries = this.fm.sharedEntriesBySpaceId[activeSpace.id] || [];
-            const summary = summarizeSharedSpace(activeSpace, entries, uid);
+            const allEntries = this.fm.sharedEntriesBySpaceId[activeSpace.id] || [];
+            const isSharedCard = activeSpace.type === 'shared_card';
+            const activeCycle = isSharedCard
+                ? (this.selectedGroupCycle || computeBillingCycle(todayString(), activeSpace.closingDay))
+                : null;
+            const activeMonth = !isSharedCard ? this.selectedGroupMonth : null;
+            const summary = summarizeSharedSpace(activeSpace, allEntries, uid, activeCycle, activeMonth);
+            const scopedEntries = summary.scopedEntries || allEntries;
+            const entries = this.groupKindFilter === 'all'
+                ? scopedEntries
+                : scopedEntries.filter(e => (e.kind || 'expense') === this.groupKindFilter);
+            const kindsPresent = Array.from(new Set(scopedEntries.map(e => e.kind || 'expense')));
             const balanceStatus = summary.poolBalance > 0.01 ? 'Positivo' : summary.poolBalance < -0.01 ? 'Negativo' : 'Zerado';
             const isOwner = activeSpace.ownerUid === uid;
-            const otherMembers = summary.memberBalances
-                .map(m => m.member)
-                .filter(m => m.uid !== uid);
+            const orderedMembers = (activeSpace.memberUids || Object.keys(activeSpace.members || {}))
+                .map(mUid => {
+                    const m = activeSpace.members?.[mUid] || { uid: mUid, displayName: 'Membro', role: 'member' };
+                    return { ...m, uid: mUid, isGuest: Boolean(m.isGuest || String(mUid).startsWith('guest_')) };
+                });
+            const otherMembers = orderedMembers.filter(m => m.uid !== uid);
+            const editingEntry = this.editingGroupEntryId
+                ? allEntries.find(e => e.id === this.editingGroupEntryId) || null
+                : null;
+            const editingKind = editingEntry?.kind || 'expense';
+            const editingPayerUid = editingEntry?.paidByUid || uid || orderedMembers[0]?.uid || '';
+            const editingSplitMode = editingEntry?.splitMode || 'equal';
+            const editingParticipants = new Set(
+                (Array.isArray(editingEntry?.participantUids) && editingEntry.participantUids.length > 0)
+                    ? editingEntry.participantUids
+                    : orderedMembers.map(m => m.uid)
+            );
+            const editingCustomShares = editingEntry?.customShares || {};
+            const editingMember = this.editingGroupMemberUid
+                ? orderedMembers.find(m => m.uid === this.editingGroupMemberUid) || null
+                : null;
+            const pendingSettle = this.settlingSuggestion && this.settlingSuggestion.spaceId === activeSpace.id
+                ? this.settlingSuggestion
+                : null;
+            const settleAccounts = pendingSettle
+                ? (pendingSettle.fromUid === uid ? payAccounts : pendingSettle.toUid === uid ? receiveAccounts : [])
+                : [];
+            const inviteLink = buildSharedInviteLink(activeSpace.inviteCode);
+            const periodLabel = isSharedCard && activeCycle
+                ? longMonthLabel(activeCycle)
+                : (activeMonth ? longMonthLabel(activeMonth) : null);
 
             return `
                 <div class="hub-section">
@@ -844,9 +913,12 @@ export class HubView {
                         <div class="hub-actions-row">
                             <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-back">← Voltar</button>
                             <h4 class="hub-card-title">${escapeHtml(activeSpace.name)}</h4>
-                            <span class="hub-badge">Código: FIN-${escapeHtml(activeSpace.inviteCode || '')}</span>
+                            <span class="hub-badge">FIN-${escapeHtml(activeSpace.inviteCode || '')}</span>
                         </div>
                         <div class="hub-actions-row">
+                            <button type="button" class="btn btn-primary hub-btn-sm" data-hub-action="toggle-group-invite">
+                                ${this.showGroupInvitePanel ? 'Fechar convite' : '+ Convidar / Sem conta'}
+                            </button>
                             <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="export-group-csv" data-id="${escapeHtml(activeSpace.id)}">Exportar CSV</button>
                             ${isOwner ? `
                                 <button type="button" class="btn btn-danger hub-btn-sm" data-hub-action="delete-group" data-id="${escapeHtml(activeSpace.id)}">Excluir grupo</button>
@@ -856,93 +928,311 @@ export class HubView {
                         </div>
                     </div>
 
+                    ${this.showGroupInvitePanel ? `
+                        <div class="hub-card" style="display:flex; flex-direction:column; gap:10px;">
+                            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+                                <div>
+                                    <strong>Link direto de convite</strong>
+                                    <div class="hub-muted" style="font-size:0.82rem; word-break:break-all;">${escapeHtml(inviteLink)}</div>
+                                </div>
+                                <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="copy-text" data-copy="${escapeHtml(inviteLink)}" data-toast="Link de convite copiado!">Copiar link</button>
+                            </div>
+                            <form class="hub-inline-form" style="padding-top:10px; border-top:1px solid var(--border-color);" data-hub-form="add-group-guest" data-space-id="${escapeHtml(activeSpace.id)}">
+                                <input type="text" name="guestName" placeholder="Adicionar pessoa sem conta (ex: João, Mãe)" required>
+                                <input type="text" name="guestPix" placeholder="Chave Pix opcional">
+                                <button type="submit" class="btn btn-primary hub-btn-sm">Adicionar</button>
+                            </form>
+                        </div>
+                    ` : ''}
+
+                    ${isSharedCard && activeCycle ? `
+                        <div class="hub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-cycle-step" data-delta="-1" data-cycle="${escapeHtml(activeCycle)}">◀</button>
+                            <div style="text-align:center;">
+                                <div class="hub-muted" style="font-size:0.78rem;">Fatura selecionada</div>
+                                <strong>${escapeHtml(longMonthLabel(activeCycle))}</strong>
+                            </div>
+                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-cycle-step" data-delta="1" data-cycle="${escapeHtml(activeCycle)}">▶</button>
+                        </div>
+                    ` : allEntries.length > 0 ? `
+                        <div class="hub-card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div class="hub-actions-row">
+                                <button type="button" class="btn ${!activeMonth ? 'btn-primary' : 'btn-secondary'} hub-btn-sm" data-hub-action="group-month-all">Tudo</button>
+                                <button type="button" class="btn ${activeMonth ? 'btn-primary' : 'btn-secondary'} hub-btn-sm" data-hub-action="group-month-enable">Por mês</button>
+                            </div>
+                            ${activeMonth ? `
+                                <div class="hub-actions-row">
+                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-month-step" data-delta="-1">◀</button>
+                                    <strong>${escapeHtml(longMonthLabel(activeMonth))}</strong>
+                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-month-step" data-delta="1">▶</button>
+                                </div>
+                            ` : `<span class="hub-muted" style="font-size:0.82rem;">Mostrando todo o histórico</span>`}
+                        </div>
+                    ` : ''}
+
                     <div class="hub-grid-3">
-                        <div class="hub-card">
-                            <span class="hub-kpi-label">Entradas</span>
-                            <span class="hub-kpi-value positive">${this.brl(summary.totalContributions)}</span>
-                        </div>
-                        <div class="hub-card">
-                            <span class="hub-kpi-label">Saídas</span>
-                            <span class="hub-kpi-value negative">${this.brl(summary.totalExpenses)}</span>
-                        </div>
-                        <div class="hub-card">
-                            <span class="hub-kpi-label">Saldo final (${balanceStatus})</span>
-                            <span class="hub-kpi-value ${summary.poolBalance >= 0 ? 'positive' : 'negative'}">${summary.poolBalance > 0 ? '+' : ''}${this.brl(summary.poolBalance)}</span>
-                        </div>
+                        ${isSharedCard ? `
+                            <div class="hub-card">
+                                <span class="hub-kpi-label">Total da fatura</span>
+                                <span class="hub-kpi-value">${this.brl(summary.totalExpenses)}</span>
+                            </div>
+                            <div class="hub-card">
+                                <span class="hub-kpi-label">Sua parte</span>
+                                <span class="hub-kpi-value">${this.brl(summary.myShareTotal)}</span>
+                            </div>
+                            <div class="hub-card">
+                                <span class="hub-kpi-label">Seu acerto</span>
+                                <span class="hub-kpi-value ${summary.myBalance >= 0 ? 'positive' : 'negative'}">${summary.myBalance > 0 ? '+' : ''}${this.brl(summary.myBalance)}</span>
+                            </div>
+                        ` : `
+                            <div class="hub-card">
+                                <span class="hub-kpi-label">Entradas</span>
+                                <span class="hub-kpi-value positive">${this.brl(summary.totalContributions)}</span>
+                            </div>
+                            <div class="hub-card">
+                                <span class="hub-kpi-label">Saídas</span>
+                                <span class="hub-kpi-value negative">${this.brl(summary.totalExpenses)}</span>
+                            </div>
+                            <div class="hub-card">
+                                <span class="hub-kpi-label">Saldo final (${balanceStatus})</span>
+                                <span class="hub-kpi-value ${summary.poolBalance >= 0 ? 'positive' : 'negative'}">${summary.poolBalance > 0 ? '+' : ''}${this.brl(summary.poolBalance)}</span>
+                            </div>
+                        `}
                     </div>
+
+                    ${summary.categoryBreakdown.length >= 2 ? `
+                        <div class="hub-card">
+                            <h4 class="hub-card-title">Gastos por categoria</h4>
+                            <div style="display:flex; height:8px; border-radius:999px; overflow:hidden; gap:2px; margin:8px 0;">
+                                ${summary.categoryBreakdown.slice(0, 5).map((cat, idx) => {
+                                    const palette = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#38bdf8'];
+                                    return `<div style="flex:${Math.max(0.04, cat.fraction)}; background:${palette[idx % palette.length]};"></div>`;
+                                }).join('')}
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.82rem;">
+                                ${summary.categoryBreakdown.slice(0, 4).map(cat => `
+                                    <span class="hub-muted">
+                                        <strong>${escapeHtml(CATEGORY_NAMES[cat.categoryKey] || cat.categoryKey)}</strong> ${Math.round(cat.fraction * 100)}% · ${this.brl(cat.amount)}
+                                    </span>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
 
                     <div class="hub-grid-2">
                         <div class="hub-card">
                             <h4 class="hub-card-title">Balanço por membro</h4>
                             <div class="hub-list">
-                                ${summary.memberBalances.map(m => `
-                                    <div class="hub-row-item">
-                                        <span>${escapeHtml(m.member.displayName)}</span>
-                                        <span class="hub-badge ${m.netBalance > 0.01 ? 'positive' : m.netBalance < -0.01 ? 'negative' : ''}">
-                                            ${m.netBalance > 0.01 ? `A receber +${this.brl(m.netBalance)}` : m.netBalance < -0.01 ? `A pagar ${this.brl(Math.abs(m.netBalance))}` : 'Em dia'}
-                                        </span>
-                                    </div>
-                                `).join('')}
+                                ${summary.memberBalances.map(m => {
+                                    const isMe = m.member.uid === uid;
+                                    const isGuest = Boolean(m.member.isGuest);
+                                    const canEdit = isMe || isGuest;
+                                    return `
+                                        <div class="hub-row-item">
+                                            <div>
+                                                <span>${escapeHtml(m.member.displayName)}${isMe ? ' (você)' : isGuest ? ' · sem conta' : ''}</span>
+                                                ${m.member.pixKey ? `<div class="hub-muted" style="font-size:0.76rem;">Pix: ${escapeHtml(m.member.pixKey)}</div>` : ''}
+                                            </div>
+                                            <div class="hub-actions-row">
+                                                <span class="hub-badge ${m.netBalance > 0.01 ? 'positive' : m.netBalance < -0.01 ? 'negative' : ''}">
+                                                    ${m.netBalance > 0.01 ? `A receber +${this.brl(m.netBalance)}` : m.netBalance < -0.01 ? `A pagar ${this.brl(Math.abs(m.netBalance))}` : 'Em dia'}
+                                                </span>
+                                                ${canEdit ? `
+                                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="edit-group-member" data-uid="${escapeHtml(m.member.uid)}">
+                                                        ${isMe ? (m.member.pixKey ? 'Pix' : '+ Pix') : 'Gerenciar'}
+                                                    </button>
+                                                ` : (m.member.pixKey ? `
+                                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="copy-text" data-copy="${escapeHtml(m.member.pixKey)}" data-toast="Pix copiado!">Copiar Pix</button>
+                                                ` : '')}
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
                             </div>
+
+                            ${editingMember ? `
+                                <form class="hub-inline-form" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-color);" data-hub-form="save-group-member" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">
+                                    ${editingMember.isGuest ? `<input type="text" name="displayName" value="${escapeHtml(editingMember.displayName)}" placeholder="Nome" required>` : `<strong style="width:100%; font-size:0.86rem;">Sua chave Pix neste grupo</strong>`}
+                                    <input type="text" name="pixKey" value="${escapeHtml(editingMember.pixKey || '')}" placeholder="Chave Pix (CPF, e-mail, celular ou aleatória)">
+                                    <button type="submit" class="btn btn-primary hub-btn-sm">Salvar</button>
+                                    ${editingMember.isGuest ? `
+                                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="claim-group-guest" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">É você? Vincular</button>
+                                        <button type="button" class="btn btn-danger hub-btn-sm" data-hub-action="remove-group-guest" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">Remover</button>
+                                    ` : ''}
+                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-edit-member">Cancelar</button>
+                                </form>
+                            ` : ''}
                         </div>
 
                         <div class="hub-card">
                             <h4 class="hub-card-title">Quem paga quem</h4>
                             ${summary.settlements.length === 0 ? `<p class="hub-muted">Tudo acertado entre os membros!</p>` : `
                                 <div class="hub-list">
-                                    ${summary.settlements.map(s => `
-                                        <div class="hub-row-item">
-                                            <span>${escapeHtml(s.from.displayName)} → ${escapeHtml(s.to.displayName)}</span>
-                                            <div class="hub-actions-row">
-                                                <strong>${this.brl(s.amount)}</strong>
-                                                ${s.from.uid === uid ? `
-                                                    <button type="button" class="btn btn-primary hub-btn-sm"
-                                                        data-hub-action="quick-settle"
-                                                        data-space-id="${escapeHtml(activeSpace.id)}"
-                                                        data-to-uid="${escapeHtml(s.to.uid)}"
-                                                        data-to-name="${escapeHtml(s.to.displayName)}"
-                                                        data-amount="${s.amount}">
-                                                        Quitar
-                                                    </button>
-                                                ` : ''}
+                                    ${summary.settlements.map(s => {
+                                        const isPayingMe = s.from.uid === uid;
+                                        const isReceivingMe = s.to.uid === uid;
+                                        const canAct = isPayingMe || isReceivingMe || Boolean(s.from.isGuest || s.to.isGuest);
+                                        const receiverPix = s.to.pixKey || '';
+                                        const chargeText = buildSharedChargeMessage({
+                                            spaceName: activeSpace.name,
+                                            debtorName: s.from.displayName,
+                                            amount: s.amount,
+                                            receiverPixKey: receiverPix,
+                                            periodLabel
+                                        });
+                                        return `
+                                            <div class="hub-row-item" style="flex-wrap:wrap; gap:8px;">
+                                                <span>${escapeHtml(s.from.displayName)} → ${escapeHtml(s.to.displayName)} · <strong>${this.brl(s.amount)}</strong></span>
+                                                <div class="hub-actions-row">
+                                                    ${isPayingMe && receiverPix ? `
+                                                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="copy-text" data-copy="${escapeHtml(receiverPix)}" data-toast="Chave Pix de ${escapeHtml(s.to.displayName)} copiada!">Copiar Pix</button>
+                                                    ` : ''}
+                                                    ${isReceivingMe || s.from.isGuest ? `
+                                                        <a class="btn btn-secondary hub-btn-sm" href="https://wa.me/?text=${encodeURIComponent(chargeText)}" target="_blank" rel="noopener">Cobrar</a>
+                                                    ` : ''}
+                                                    ${canAct ? `
+                                                        <button type="button" class="btn btn-primary hub-btn-sm"
+                                                            data-hub-action="open-settle-confirm"
+                                                            data-space-id="${escapeHtml(activeSpace.id)}"
+                                                            data-from-uid="${escapeHtml(s.from.uid)}"
+                                                            data-from-name="${escapeHtml(s.from.displayName)}"
+                                                            data-to-uid="${escapeHtml(s.to.uid)}"
+                                                            data-to-name="${escapeHtml(s.to.displayName)}"
+                                                            data-to-pix="${escapeHtml(receiverPix)}"
+                                                            data-amount="${s.amount}">
+                                                            Acertar
+                                                        </button>
+                                                    ` : ''}
+                                                </div>
                                             </div>
-                                        </div>
-                                    `).join('')}
+                                        `;
+                                    }).join('')}
                                 </div>
                             `}
+
+                            ${pendingSettle ? `
+                                <form class="hub-inline-form" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-color);" data-hub-form="confirm-settle" data-space-id="${escapeHtml(activeSpace.id)}">
+                                    <div style="width:100%; font-size:0.86rem;">
+                                        <strong>Confirmar acerto:</strong> ${escapeHtml(pendingSettle.fromName)} → ${escapeHtml(pendingSettle.toName)} · <strong>${this.brl(pendingSettle.amount)}</strong>
+                                        ${periodLabel ? ` (${escapeHtml(periodLabel)})` : ''}
+                                        ${pendingSettle.fromUid === uid && pendingSettle.toPix ? `<div class="hub-muted" style="margin-top:4px;">Pix de ${escapeHtml(pendingSettle.toName)}: <strong>${escapeHtml(pendingSettle.toPix)}</strong></div>` : ''}
+                                    </div>
+                                    ${settleAccounts.length > 0 ? `
+                                        <select name="personalAccountId">
+                                            ${settleAccounts.map(acc => `
+                                                <option value="${escapeHtml(acc.id)}">
+                                                    ${pendingSettle.fromUid === uid
+                                                        ? (acc.type === 'credit_card' ? `Cartão (Pix no crédito): ${escapeHtml(acc.name)}` : `Descontar de: ${escapeHtml(acc.name)}`)
+                                                        : `Creditar em: ${escapeHtml(acc.name)}`}
+                                                </option>
+                                            `).join('')}
+                                            <option value="">Apenas registrar no grupo (sem lançar no extrato)</option>
+                                        </select>
+                                    ` : ''}
+                                    <button type="submit" class="btn btn-primary hub-btn-sm">Confirmar</button>
+                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-settle-confirm">Cancelar</button>
+                                </form>
+                            ` : ''}
                         </div>
                     </div>
 
                     <div class="hub-card">
-                        <h4 class="hub-card-title">Novo lançamento no grupo</h4>
+                        <div class="hub-card-header">
+                            <h4 class="hub-card-title">${editingEntry ? 'Editar lançamento do grupo' : 'Novo lançamento no grupo'}</h4>
+                            ${editingEntry ? `<button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-edit-group-entry">Cancelar edição</button>` : ''}
+                        </div>
                         <form class="hub-inline-form" data-hub-form="new-group-entry" data-space-id="${escapeHtml(activeSpace.id)}">
+                            <input type="hidden" name="entryId" value="${escapeHtml(editingEntry?.id || '')}">
                             <select name="kind" data-hub-role="group-entry-kind">
-                                <option value="expense">Despesa</option>
-                                <option value="contribution">Entrada / Cota</option>
-                                ${otherMembers.length > 0 ? `<option value="settlement">Acerto de contas</option>` : ''}
+                                <option value="expense" ${editingKind === 'expense' ? 'selected' : ''}>Despesa</option>
+                                ${!isSharedCard ? `<option value="contribution" ${editingKind === 'contribution' ? 'selected' : ''}>Entrada / Cota</option>` : ''}
+                                ${orderedMembers.length > 1 ? `<option value="settlement" ${editingKind === 'settlement' ? 'selected' : ''}>Acerto de contas</option>` : ''}
                             </select>
-                            ${otherMembers.length > 0 ? `
-                                <select name="recipientUid" style="display:none;">
-                                    ${otherMembers.map(m => `<option value="${escapeHtml(m.uid)}">Para: ${escapeHtml(m.displayName)}</option>`).join('')}
+                            ${orderedMembers.length > 1 ? `
+                                <select name="paidByUid" title="Quem pagou / transferiu">
+                                    ${orderedMembers.map(m => `<option value="${escapeHtml(m.uid)}" ${m.uid === editingPayerUid ? 'selected' : ''}>De: ${escapeHtml(m.displayName)}</option>`).join('')}
+                                </select>
+                                <select name="recipientUid" style="${editingKind === 'settlement' ? '' : 'display:none;'}">
+                                    ${orderedMembers.map(m => `<option value="${escapeHtml(m.uid)}" ${m.uid === (editingEntry?.recipientUid || otherMembers[0]?.uid) ? 'selected' : ''}>Para: ${escapeHtml(m.displayName)}</option>`).join('')}
                                 </select>
                             ` : ''}
-                            <input type="text" name="description" placeholder="Descrição (ex: Mercado)" required>
-                            <input type="text" name="amount" placeholder="Valor (R$)" required>
-                            <input type="date" name="date" value="${todayString()}" required>
-                            <button type="submit" class="btn btn-primary hub-btn-sm">Lançar</button>
+                            <input type="text" name="description" value="${escapeHtml(editingEntry?.description || '')}" placeholder="${editingKind === 'settlement' ? 'Descrição (ex: Acerto Pix)' : 'Descrição (ex: Mercado)'}" required>
+                            <input type="text" name="amount" value="${editingEntry ? String(editingEntry.amount).replace('.', ',') : ''}" placeholder="Valor (R$)" required>
+                            <input type="date" name="date" value="${escapeHtml(editingEntry?.date || todayString())}" required>
+                            <select name="category" style="${editingKind === 'expense' ? '' : 'display:none;'}">
+                                ${(CATEGORIES.expense || []).map(catKey => `
+                                    <option value="${escapeHtml(catKey)}" ${(editingEntry?.category || 'outros') === catKey ? 'selected' : ''}>${escapeHtml(CATEGORY_NAMES[catKey] || catKey)}</option>
+                                `).join('')}
+                            </select>
+                            ${orderedMembers.length > 1 ? `
+                                <div data-hub-role="group-split-box" style="${editingKind === 'expense' ? 'width:100%; display:flex; flex-direction:column; gap:8px; padding-top:6px;' : 'display:none;'}">
+                                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                                        <span class="hub-muted" style="font-size:0.82rem;">Divisão:</span>
+                                        <select name="splitMode" data-hub-role="group-split-mode" style="width:auto;">
+                                            <option value="equal" ${editingSplitMode === 'equal' ? 'selected' : ''}>Igual</option>
+                                            <option value="exact" ${editingSplitMode === 'exact' ? 'selected' : ''}>Valores exatos (R$)</option>
+                                            <option value="percent" ${editingSplitMode === 'percent' ? 'selected' : ''}>Porcentagem (%)</option>
+                                        </select>
+                                    </div>
+                                    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                                        ${orderedMembers.map(m => {
+                                            const checked = editingParticipants.has(m.uid);
+                                            const customVal = editingCustomShares[m.uid] != null
+                                                ? String(editingCustomShares[m.uid]).replace('.', ',')
+                                                : '';
+                                            return `
+                                                <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.84rem;">
+                                                    <input type="checkbox" name="participantUids" value="${escapeHtml(m.uid)}" ${checked ? 'checked' : ''}>
+                                                    <span>${escapeHtml(m.displayName)}</span>
+                                                    <input type="text" name="share_${escapeHtml(m.uid)}" value="${escapeHtml(customVal)}" data-hub-role="group-share-input"
+                                                        placeholder="${editingSplitMode === 'percent' ? '%' : 'R$'}"
+                                                        style="${editingSplitMode === 'equal' ? 'display:none;' : ''} width:76px; padding:4px 8px;">
+                                                </label>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+                            ${!editingEntry && activeAccounts.length > 0 ? `
+                                <select name="personalAccountId" title="Opcionalmente espelhar no seu extrato pessoal">
+                                    <option value="">Somente no grupo (não lançar no extrato)</option>
+                                    ${activeAccounts.map(acc => `
+                                        <option value="${escapeHtml(acc.id)}">Também lançar em: ${escapeHtml(acc.name)}</option>
+                                    `).join('')}
+                                </select>
+                            ` : ''}
+                            <button type="submit" class="btn btn-primary hub-btn-sm">${editingEntry ? 'Salvar alterações' : 'Lançar'}</button>
                         </form>
                     </div>
 
                     <div class="hub-card">
-                        <h4 class="hub-card-title">Histórico (${entries.length})</h4>
-                        ${entries.length === 0 ? `<p class="hub-muted">Nenhum lançamento neste grupo ainda.</p>` : `
+                        <div class="hub-card-header">
+                            <h4 class="hub-card-title">Histórico (${entries.length})</h4>
+                            ${kindsPresent.length >= 2 ? `
+                                <div class="hub-actions-row">
+                                    <button type="button" class="btn ${this.groupKindFilter === 'all' ? 'btn-primary' : 'btn-secondary'} hub-btn-sm" data-hub-action="group-kind-filter" data-kind="all">Todos</button>
+                                    ${kindsPresent.includes('expense') ? `<button type="button" class="btn ${this.groupKindFilter === 'expense' ? 'btn-primary' : 'btn-secondary'} hub-btn-sm" data-hub-action="group-kind-filter" data-kind="expense">Despesas</button>` : ''}
+                                    ${kindsPresent.includes('contribution') ? `<button type="button" class="btn ${this.groupKindFilter === 'contribution' ? 'btn-primary' : 'btn-secondary'} hub-btn-sm" data-hub-action="group-kind-filter" data-kind="contribution">Entradas</button>` : ''}
+                                    ${kindsPresent.includes('settlement') ? `<button type="button" class="btn ${this.groupKindFilter === 'settlement' ? 'btn-primary' : 'btn-secondary'} hub-btn-sm" data-hub-action="group-kind-filter" data-kind="settlement">Acertos</button>` : ''}
+                                </div>
+                            ` : ''}
+                        </div>
+                        ${entries.length === 0 ? `<p class="hub-muted">Nenhum lançamento neste período ainda.</p>` : `
                             <div class="hub-list">
-                                ${entries.slice(0, 50).map(e => {
+                                ${entries.slice(0, 80).map(e => {
                                     const isContrib = e.kind === 'contribution';
                                     const isSettle = e.kind === 'settlement';
+                                    const splitLabel = e.splitMode === 'exact'
+                                        ? ' · Personalizado'
+                                        : e.splitMode === 'percent'
+                                            ? ' · Por %'
+                                            : (!isContrib && !isSettle ? ` · ÷${(e.participantUids?.length || orderedMembers.length || 1)}` : '');
+                                    const linkedTag = (uid && Array.isArray(e.linkedPersonalByUids) && e.linkedPersonalByUids.includes(uid))
+                                        ? ' · No extrato'
+                                        : '';
                                     const subtitle = isSettle
-                                        ? `${this.formatDateBr(e.date)} · Acerto: ${e.paidByName || 'Membro'} → ${e.recipientName || 'Membro'}`
-                                        : `${this.formatDateBr(e.date)} · ${isContrib ? 'Entrada de' : 'Pago por'} ${e.paidByName || 'Membro'}`;
+                                        ? `${this.formatDateBr(e.date)} · Acerto: ${e.paidByName || 'Membro'} → ${e.recipientName || 'Membro'}${linkedTag}`
+                                        : `${this.formatDateBr(e.date)} · ${isContrib ? 'Entrada de' : 'Pago por'} ${e.paidByName || 'Membro'}${splitLabel}${linkedTag}`;
                                     return `
                                         <div class="hub-row-item">
                                             <div>
@@ -953,6 +1243,7 @@ export class HubView {
                                                 <strong style="color:${isContrib ? 'var(--income-color)' : isSettle ? 'var(--primary)' : 'var(--expense-color)'};">
                                                     ${isContrib ? '+' : isSettle ? '⇄ ' : '−'}${this.brl(e.amount)}
                                                 </strong>
+                                                <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="edit-group-entry" data-id="${escapeHtml(e.id)}">Editar</button>
                                                 <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="delete-group-entry" data-space-id="${escapeHtml(activeSpace.id)}" data-id="${escapeHtml(e.id)}">Excluir</button>
                                             </div>
                                         </div>
@@ -980,12 +1271,15 @@ export class HubView {
                 ${this.showGroupForm ? `
                     <form class="hub-inline-form" data-hub-form="new-group">
                         <input type="text" name="name" placeholder="Nome (ex: Casa, Festa Ano Novo)" required>
-                        <select name="type">
+                        <select name="type" data-hub-role="group-type-select">
                             <option value="joint_account">Conta conjunta</option>
                             <option value="shared_card">Cartão compartilhado</option>
                             <option value="pool_event">Vaquinha / Evento</option>
                         </select>
                         <input type="text" name="goalAmount" placeholder="Meta opcional (R$)">
+                        <input type="number" name="closingDay" min="1" max="28" placeholder="Dia fechamento" style="display:none; width:130px;">
+                        <input type="number" name="dueDay" min="1" max="28" placeholder="Dia vencimento" style="display:none; width:130px;">
+                        <input type="text" name="creditLimit" placeholder="Limite opcional (R$)" style="display:none;">
                         <button type="submit" class="btn btn-primary hub-btn-sm">Criar grupo</button>
                     </form>
                 ` : ''}
@@ -998,25 +1292,35 @@ export class HubView {
                 ${spaces.length === 0 ? `<p class="hub-muted">Você ainda não participa de nenhum grupo compartilhado.</p>` : `
                     <div class="hub-grid-2">
                         ${spaces.map(sp => {
-                            const entries = this.fm.sharedEntriesBySpaceId[sp.id] || [];
-                            const summary = summarizeSharedSpace(sp, entries, uid);
+                            const allEntries = this.fm.sharedEntriesBySpaceId[sp.id] || [];
+                            const isCard = sp.type === 'shared_card';
+                            const cycle = isCard ? computeBillingCycle(todayString(), sp.closingDay) : null;
+                            const summary = summarizeSharedSpace(sp, allEntries, uid, cycle);
+                            const memberCount = (sp.memberUids || []).length;
                             return `
                                 <div class="hub-card" style="cursor:pointer;" data-hub-action="open-group" data-id="${escapeHtml(sp.id)}">
                                     <div class="hub-card-header">
                                         <strong>${escapeHtml(sp.name)}</strong>
                                         <span class="hub-badge">${escapeHtml(SHARED_SPACE_TYPE_LABELS[sp.type] || sp.type)}</span>
                                     </div>
-                                    <div class="hub-muted">${(sp.memberUids || []).length} membro(s) · Código FIN-${escapeHtml(sp.inviteCode || '')}</div>
-                                    <div style="display:flex; justify-content:space-between; font-size:0.86rem;">
-                                        <span>Entradas: <strong style="color:var(--income-color);">${this.brl(summary.totalContributions)}</strong></span>
-                                        <span>Saídas: <strong style="color:var(--expense-color);">${this.brl(summary.totalExpenses)}</strong></span>
-                                    </div>
-                                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                                        <span class="hub-muted">Saldo final</span>
-                                        <span class="hub-badge ${summary.poolBalance > 0.01 ? 'positive' : summary.poolBalance < -0.01 ? 'negative' : ''}">
-                                            ${summary.poolBalance > 0 ? '+' : ''}${this.brl(summary.poolBalance)}
-                                        </span>
-                                    </div>
+                                    <div class="hub-muted">${memberCount} ${memberCount === 1 ? 'membro' : 'membros'} · Código FIN-${escapeHtml(sp.inviteCode || '')}</div>
+                                    ${isCard ? `
+                                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                                            <span class="hub-muted">Fatura ${escapeHtml(cycle ? longMonthLabel(cycle) : 'atual')}</span>
+                                            <strong>${this.brl(summary.totalExpenses)}</strong>
+                                        </div>
+                                    ` : `
+                                        <div style="display:flex; justify-content:space-between; font-size:0.86rem;">
+                                            <span>Entradas: <strong style="color:var(--income-color);">${this.brl(summary.totalContributions)}</strong></span>
+                                            <span>Saídas: <strong style="color:var(--expense-color);">${this.brl(summary.totalExpenses)}</strong></span>
+                                        </div>
+                                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                                            <span class="hub-muted">Saldo final</span>
+                                            <span class="hub-badge ${summary.poolBalance > 0.01 ? 'positive' : summary.poolBalance < -0.01 ? 'negative' : ''}">
+                                                ${summary.poolBalance > 0 ? '+' : ''}${this.brl(summary.poolBalance)}
+                                            </span>
+                                        </div>
+                                    `}
                                 </div>
                             `;
                         }).join('')}
@@ -1051,10 +1355,42 @@ export class HubView {
         if (kindSelect) {
             const form = kindSelect.closest('form');
             const recSelect = form?.querySelector('[name="recipientUid"]');
+            const catSelect = form?.querySelector('[name="category"]');
+            const splitBox = form?.querySelector('[data-hub-role="group-split-box"]');
             const descInput = form?.querySelector('[name="description"]');
             const isSettle = kindSelect.value === 'settlement';
+            const isExp = kindSelect.value === 'expense';
             if (recSelect) recSelect.style.display = isSettle ? '' : 'none';
+            if (catSelect) catSelect.style.display = isExp ? '' : 'none';
+            if (splitBox) splitBox.style.display = isExp ? 'flex' : 'none';
             if (descInput) descInput.placeholder = isSettle ? 'Descrição (ex: Acerto Pix)' : 'Descrição (ex: Mercado)';
+            return;
+        }
+
+        const splitModeSelect = e.target.closest('[data-hub-role="group-split-mode"]');
+        if (splitModeSelect) {
+            const form = splitModeSelect.closest('form');
+            const mode = splitModeSelect.value;
+            form?.querySelectorAll('[data-hub-role="group-share-input"]').forEach(inp => {
+                inp.style.display = mode === 'equal' ? 'none' : '';
+                inp.placeholder = mode === 'percent' ? '%' : 'R$';
+            });
+            return;
+        }
+
+        const groupTypeSelect = e.target.closest('[data-hub-role="group-type-select"]');
+        if (groupTypeSelect) {
+            const form = groupTypeSelect.closest('form');
+            if (!form) return;
+            const isCard = groupTypeSelect.value === 'shared_card';
+            const goalInput = form.querySelector('[name="goalAmount"]');
+            const closeInput = form.querySelector('[name="closingDay"]');
+            const dueInput = form.querySelector('[name="dueDay"]');
+            const limitInput = form.querySelector('[name="creditLimit"]');
+            if (goalInput) goalInput.style.display = isCard ? 'none' : '';
+            if (closeInput) closeInput.style.display = isCard ? '' : 'none';
+            if (dueInput) dueInput.style.display = isCard ? '' : 'none';
+            if (limitInput) limitInput.style.display = isCard ? '' : 'none';
         }
     }
 
@@ -1173,48 +1509,139 @@ export class HubView {
                 this.render();
             } else if (action === 'open-group') {
                 this.selectedGroupId = btn.dataset.id;
+                this.selectedGroupCycle = null;
+                this.selectedGroupMonth = null;
+                this.groupKindFilter = 'all';
+                this.showGroupInvitePanel = false;
+                this.editingGroupMemberUid = null;
+                this.editingGroupEntryId = null;
+                this.settlingSuggestion = null;
                 this.render();
             } else if (action === 'group-back') {
                 this.selectedGroupId = null;
+                this.selectedGroupCycle = null;
+                this.selectedGroupMonth = null;
+                this.groupKindFilter = 'all';
+                this.showGroupInvitePanel = false;
+                this.editingGroupMemberUid = null;
+                this.editingGroupEntryId = null;
+                this.settlingSuggestion = null;
                 this.render();
-            } else if (action === 'quick-settle') {
+            } else if (action === 'toggle-group-invite') {
+                this.showGroupInvitePanel = !this.showGroupInvitePanel;
+                this.render();
+            } else if (action === 'copy-text') {
+                const txt = btn.dataset.copy || '';
+                if (txt && navigator.clipboard) {
+                    await navigator.clipboard.writeText(txt);
+                    this.onToast(btn.dataset.toast || 'Copiado!', 'success');
+                }
+            } else if (action === 'group-month-all') {
+                this.selectedGroupMonth = null;
+                this.settlingSuggestion = null;
+                this.render();
+            } else if (action === 'group-month-enable') {
+                const now = new Date();
+                this.selectedGroupMonth = this.selectedGroupMonth || formatYm(now.getFullYear(), now.getMonth() + 1);
+                this.settlingSuggestion = null;
+                this.render();
+            } else if (action === 'group-month-step') {
+                const delta = Number(btn.dataset.delta) || 0;
+                const now = new Date();
+                const base = this.selectedGroupMonth || formatYm(now.getFullYear(), now.getMonth() + 1);
+                if (delta) {
+                    this.selectedGroupMonth = stepYearMonth(base, delta);
+                    this.settlingSuggestion = null;
+                    this.render();
+                }
+            } else if (action === 'group-kind-filter') {
+                this.groupKindFilter = btn.dataset.kind || 'all';
+                this.render();
+            } else if (action === 'edit-group-member') {
+                this.editingGroupMemberUid = btn.dataset.uid;
+                this.render();
+            } else if (action === 'cancel-edit-member') {
+                this.editingGroupMemberUid = null;
+                this.render();
+            } else if (action === 'claim-group-guest') {
                 const space = (this.fm.sharedSpaces || []).find(s => s.id === btn.dataset.spaceId);
                 if (!space) return;
+                if (!window.confirm('Transferir todo o histórico deste participante sem conta para sua conta Google neste grupo?')) return;
+                await this.fm.claimSharedGuestMember(space, btn.dataset.uid);
+                this.editingGroupMemberUid = null;
+                this.onToast('Participante vinculado à sua conta!', 'success');
+                this.render();
+            } else if (action === 'remove-group-guest') {
+                if (!window.confirm('Remover este participante das próximas divisões? O histórico antigo será mantido.')) return;
+                await this.fm.removeSharedGuestMember(btn.dataset.spaceId, btn.dataset.uid);
+                this.editingGroupMemberUid = null;
+                this.onToast('Participante removido.', 'success');
+                this.render();
+            } else if (action === 'edit-group-entry') {
+                this.editingGroupEntryId = btn.dataset.id;
+                this.render();
+            } else if (action === 'cancel-edit-group-entry') {
+                this.editingGroupEntryId = null;
+                this.render();
+            } else if (action === 'group-cycle-step') {
+                const delta = Number(btn.dataset.delta) || 0;
+                const current = btn.dataset.cycle;
+                if (current && delta) {
+                    this.selectedGroupCycle = stepYearMonth(current, delta);
+                    this.settlingSuggestion = null;
+                    this.render();
+                }
+            } else if (action === 'open-settle-confirm') {
                 const amt = Number(btn.dataset.amount) || 0;
                 if (amt <= 0) return;
-                await this.fm.saveSharedEntry(space, {
-                    kind: 'settlement',
-                    description: `Acerto para ${btn.dataset.toName || 'membro'}`,
-                    amount: amt,
-                    date: todayString(),
-                    recipientUid: btn.dataset.toUid,
-                    recipientName: btn.dataset.toName
-                });
-                this.onToast('Acerto registrado!', 'success');
+                this.settlingSuggestion = {
+                    spaceId: btn.dataset.spaceId,
+                    fromUid: btn.dataset.fromUid,
+                    fromName: btn.dataset.fromName || 'Membro',
+                    toUid: btn.dataset.toUid,
+                    toName: btn.dataset.toName || 'Membro',
+                    toPix: btn.dataset.toPix || '',
+                    amount: amt
+                };
+                this.render();
+            } else if (action === 'cancel-settle-confirm') {
+                this.settlingSuggestion = null;
                 this.render();
             } else if (action === 'delete-group-entry') {
+                if (!window.confirm('Deseja excluir este lançamento do grupo?')) return;
                 await this.fm.deleteSharedEntry(btn.dataset.spaceId, btn.dataset.id);
+                if (this.editingGroupEntryId === btn.dataset.id) this.editingGroupEntryId = null;
                 this.onToast('Lançamento removido do grupo.', 'success');
                 this.render();
             } else if (action === 'leave-group') {
                 if (!window.confirm('Deseja sair deste grupo compartilhado?')) return;
                 await this.fm.leaveSharedSpace(btn.dataset.id);
                 this.selectedGroupId = null;
+                this.selectedGroupCycle = null;
+                this.selectedGroupMonth = null;
+                this.settlingSuggestion = null;
                 this.onToast('Você saiu do grupo.', 'success');
                 this.render();
             } else if (action === 'delete-group') {
                 if (!window.confirm('Excluir este grupo e todos os seus lançamentos? Essa ação não pode ser desfeita.')) return;
                 await this.fm.deleteSharedSpace(btn.dataset.id);
                 this.selectedGroupId = null;
+                this.selectedGroupCycle = null;
+                this.selectedGroupMonth = null;
+                this.settlingSuggestion = null;
                 this.onToast('Grupo excluído.', 'success');
                 this.render();
             } else if (action === 'export-group-csv') {
                 const space = (this.fm.sharedSpaces || []).find(s => s.id === btn.dataset.id);
                 if (!space) return;
-                const entries = this.fm.sharedEntriesBySpaceId[space.id] || [];
-                const summary = summarizeSharedSpace(space, entries, this.fm.currentUid());
+                const allEntries = this.fm.sharedEntriesBySpaceId[space.id] || [];
+                const cycle = space.type === 'shared_card'
+                    ? (this.selectedGroupCycle || computeBillingCycle(todayString(), space.closingDay))
+                    : null;
+                const month = space.type !== 'shared_card' ? this.selectedGroupMonth : null;
+                const summary = summarizeSharedSpace(space, allEntries, this.fm.currentUid(), cycle, month);
                 const slug = String(space.name || 'grupo').replace(/[^a-zA-Z0-9_-]/g, '_');
-                this.downloadCsv(`koban_grupo_${slug}.csv`, buildSharedSpaceCsv(space, entries, summary));
+                this.downloadCsv(`koban_grupo_${slug}.csv`, buildSharedSpaceCsv(space, summary.scopedEntries || allEntries, summary));
             }
         } catch (err) {
             console.error(err);
@@ -1298,35 +1725,132 @@ export class HubView {
             } else if (kind === 'new-group') {
                 const name = String(fd.get('name') || '').trim();
                 const type = String(fd.get('type') || 'joint_account');
-                const goalAmount = this.fm._parseAmount(fd.get('goalAmount')) || null;
-                await this.fm.createSharedSpace({ name, type, goalAmount });
+                const goalAmount = type !== 'shared_card' ? (this.fm._parseAmount(fd.get('goalAmount')) || null) : null;
+                const closingDay = type === 'shared_card' ? (Number(fd.get('closingDay')) || null) : null;
+                const dueDay = type === 'shared_card' ? (Number(fd.get('dueDay')) || null) : null;
+                const creditLimit = type === 'shared_card' ? (this.fm._parseAmount(fd.get('creditLimit')) || null) : null;
+                await this.fm.createSharedSpace({ name, type, goalAmount, closingDay, dueDay, creditLimit });
                 this.showGroupForm = false;
                 this.onToast('Grupo criado!', 'success');
                 this.render();
             } else if (kind === 'join-group') {
-                const code = String(fd.get('inviteCode') || '').trim();
+                const rawInput = String(fd.get('inviteCode') || '').trim();
+                const code = extractInviteCode(rawInput) || rawInput;
                 const joined = await this.fm.joinSharedSpaceByCode(code);
                 this.onToast(`Você entrou em '${joined.name}'!`, 'success');
                 this.selectedGroupId = joined.id;
+                this.selectedGroupCycle = null;
+                this.selectedGroupMonth = null;
+                this.settlingSuggestion = null;
+                this.render();
+            } else if (kind === 'add-group-guest') {
+                const spaceId = form.dataset.spaceId;
+                const guestName = String(fd.get('guestName') || '').trim();
+                const guestPix = String(fd.get('guestPix') || '').trim() || null;
+                if (!guestName) return this.onToast('Informe o nome do participante.', 'error');
+                await this.fm.addSharedGuestMember(spaceId, guestName, guestPix);
+                this.showGroupInvitePanel = false;
+                this.onToast(`${guestName} adicionado(a) ao grupo!`, 'success');
+                this.render();
+            } else if (kind === 'save-group-member') {
+                const spaceId = form.dataset.spaceId;
+                const memberUid = form.dataset.uid;
+                const displayName = fd.has('displayName') ? String(fd.get('displayName') || '').trim() : null;
+                const pixKey = String(fd.get('pixKey') || '').trim();
+                await this.fm.updateSharedMember(spaceId, memberUid, { displayName, pixKey });
+                this.editingGroupMemberUid = null;
+                this.onToast('Dados atualizados!', 'success');
+                this.render();
+            } else if (kind === 'confirm-settle') {
+                const pending = this.settlingSuggestion;
+                const space = (this.fm.sharedSpaces || []).find(s => s.id === form.dataset.spaceId);
+                if (!pending || !space) return;
+                const personalAccountId = String(fd.get('personalAccountId') || '').trim() || null;
+                const activeCycle = space.type === 'shared_card'
+                    ? (this.selectedGroupCycle || computeBillingCycle(todayString(), space.closingDay))
+                    : null;
+                await this.fm.saveSharedEntry(space, {
+                    kind: 'settlement',
+                    description: `Acerto ${pending.fromName} → ${pending.toName}`,
+                    amount: pending.amount,
+                    date: todayString(),
+                    paidByUid: pending.fromUid,
+                    paidByName: pending.fromName,
+                    recipientUid: pending.toUid,
+                    recipientName: pending.toName,
+                    billingMonth: activeCycle,
+                    personalAccountId
+                });
+                this.settlingSuggestion = null;
+                this.onToast(personalAccountId ? 'Acerto registrado no grupo e no seu extrato!' : 'Acerto registrado no grupo!', 'success');
+                if (personalAccountId) this._notifyDataChanged();
                 this.render();
             } else if (kind === 'new-group-entry') {
                 const spaceId = form.dataset.spaceId;
                 const space = (this.fm.sharedSpaces || []).find(s => s.id === spaceId);
                 if (!space) return;
+                const entryId = String(fd.get('entryId') || '').trim() || null;
                 const amount = this.fm._parseAmount(fd.get('amount'));
                 if (!amount || amount <= 0) return this.onToast('Informe um valor válido.', 'error');
                 const entryKind = String(fd.get('kind') || 'expense');
+                const paidByUid = String(fd.get('paidByUid') || '').trim() || this.fm.currentUid();
                 const recipientUid = entryKind === 'settlement' ? String(fd.get('recipientUid') || '').trim() || null : null;
+                if (entryKind === 'settlement' && (!recipientUid || recipientUid === paidByUid)) {
+                    return this.onToast('Escolha quem recebeu o acerto.', 'error');
+                }
                 const recipientName = recipientUid ? (space.members?.[recipientUid]?.displayName || 'Membro') : null;
+                const category = String(fd.get('category') || 'outros');
+                const participantUids = fd.getAll('participantUids').map(String).filter(Boolean);
+                const splitMode = entryKind === 'expense' ? String(fd.get('splitMode') || 'equal') : 'equal';
+                let customShares = null;
+                if (entryKind === 'expense' && (splitMode === 'exact' || splitMode === 'percent')) {
+                    customShares = {};
+                    const targets = participantUids.length > 0 ? participantUids : (space.memberUids || [paidByUid]);
+                    let sum = 0;
+                    targets.forEach(pUid => {
+                        const val = this.fm._parseAmount(fd.get(`share_${pUid}`));
+                        if (Number.isFinite(val) && val > 0) {
+                            customShares[pUid] = val;
+                            sum += val;
+                        }
+                    });
+                    if (splitMode === 'exact' && Math.abs(sum - amount) > 0.01) {
+                        return this.onToast(`A soma dos valores individuais deve ser igual a ${this.brl(amount)}.`, 'error');
+                    }
+                    if (splitMode === 'percent' && Math.abs(sum - 100) > 0.1) {
+                        return this.onToast('A soma das porcentagens precisa fechar em 100%.', 'error');
+                    }
+                }
+                const personalAccountId = !entryId ? (String(fd.get('personalAccountId') || '').trim() || null) : null;
+                const activeCycle = (space.type === 'shared_card' && entryKind === 'settlement')
+                    ? (this.selectedGroupCycle || computeBillingCycle(todayString(), space.closingDay))
+                    : null;
                 await this.fm.saveSharedEntry(space, {
+                    id: entryId,
                     kind: entryKind,
                     description: String(fd.get('description') || '').trim(),
                     amount,
                     date: String(fd.get('date') || todayString()),
+                    category,
+                    paidByUid,
                     recipientUid,
-                    recipientName
+                    recipientName,
+                    participantUids: participantUids.length > 0 ? participantUids : null,
+                    splitMode,
+                    customShares,
+                    billingMonth: activeCycle,
+                    personalAccountId
                 });
-                this.onToast(entryKind === 'settlement' ? 'Acerto registrado!' : 'Lançamento adicionado ao grupo!', 'success');
+                this.editingGroupEntryId = null;
+                this.onToast(
+                    entryId
+                        ? 'Lançamento atualizado!'
+                        : personalAccountId
+                            ? 'Lançamento salvo no grupo e no seu extrato!'
+                            : (entryKind === 'settlement' ? 'Acerto registrado!' : 'Lançamento adicionado ao grupo!'),
+                    'success'
+                );
+                if (personalAccountId) this._notifyDataChanged();
                 this.render();
             }
         } catch (err) {

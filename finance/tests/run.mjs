@@ -9,12 +9,15 @@ import { StatsView } from '../js/ui/statsView.js';
 import { toDateString } from '../js/utils/helpers.js';
 import {
     buildPersonalCsv,
+    buildSharedChargeMessage,
     buildSharedSpaceCsv,
     computeCardInvoices,
     computeCashFlowForecast,
     computePortfolioSummary,
+    computeSharedPendingOverview,
     evaluateCategoryBudgets,
     evaluateFinancialHealth,
+    extractInviteCode,
     isTransactionOverdue,
     summarizeSavingsGoals,
     summarizeSharedSpace
@@ -441,9 +444,78 @@ await test('summarizeSharedSpace e CSVs geram rateio mínimo e formato PT-BR', (
     assert.equal(summary.totalContributions, 300);
     assert.equal(summary.totalExpenses, 200);
     assert.equal(summary.poolBalance, 100);
+    // Paridade 1:1 com Android: contribution fica no poolBalance e não distorce o netBalance do rateio
+    assert.equal(summary.myBalance, 100);
+    assert.equal(round2(summary.memberBalances.reduce((s, m) => s + m.netBalance, 0)), 0);
     assert.equal(summary.settlements.length, 1);
     assert.equal(summary.settlements[0].from.uid, 'u2');
     assert.equal(summary.settlements[0].to.uid, 'u1');
+    assert.equal(summary.settlements[0].amount, 100);
+
+    // Cartão compartilhado com filtro de fatura + acerto de ciclo anterior sem vazar para o próximo mês
+    const cardSpace = {
+        id: 'sp_card',
+        name: 'Cartão Casal',
+        type: 'shared_card',
+        closingDay: 12,
+        memberUids: ['u1', 'u2'],
+        members: space.members
+    };
+    const cardEntries = [
+        { id: 'c1', kind: 'expense', description: 'Mercado', amount: 400, date: '2026-12-10', paidByUid: 'u1', participantUids: ['u1', 'u2'] },
+        { id: 'c2', kind: 'expense', description: 'Restaurante', amount: 250, date: '2026-12-15', paidByUid: 'u2', participantUids: ['u1', 'u2'] },
+        { id: 's1', kind: 'settlement', description: 'Acerto', amount: 200, date: '2027-01-01', paidByUid: 'u2', recipientUid: 'u1', billingMonth: '2026-12' }
+    ];
+    const decCard = summarizeSharedSpace(cardSpace, cardEntries, 'u1', '2026-12');
+    assert.equal(decCard.totalExpenses, 400);
+    assert.equal(decCard.myBalance, 0);
+    assert.equal(decCard.settlements.length, 0);
+    const janCard = summarizeSharedSpace(cardSpace, cardEntries, 'u1', '2027-01');
+    assert.equal(janCard.totalExpenses, 250);
+    assert.equal(janCard.myBalance, -125);
+
+    // Divisão personalizada (valores exatos + %) + filtro mensal + pendências + convite/cobrança
+    const casaSpace = {
+        id: 'sp_casa',
+        name: 'Casa',
+        type: 'joint_account',
+        memberUids: ['u1', 'u2', 'guest_1'],
+        members: {
+            u1: { uid: 'u1', displayName: 'Rafael', pixKey: 'rafael@pix.com' },
+            u2: { uid: 'u2', displayName: 'Ana' },
+            guest_1: { uid: 'guest_1', displayName: 'Pedro', isGuest: true }
+        }
+    };
+    const casaEntries = [
+        {
+            id: 'x1', kind: 'expense', description: 'Jantar', amount: 100, date: '2027-01-05',
+            category: 'alimentacao', paidByUid: 'u1', participantUids: ['u1', 'u2'],
+            splitMode: 'exact', customShares: { u1: 70, u2: 30 }, linkedPersonalByUids: ['u1']
+        },
+        {
+            id: 'x2', kind: 'expense', description: 'Internet', amount: 200, date: '2027-01-10',
+            category: 'moradia', paidByUid: 'u2', participantUids: ['u1', 'guest_1'],
+            splitMode: 'percent', customShares: { u1: 60, guest_1: 40 }
+        },
+        {
+            id: 'x3', kind: 'expense', description: 'Luz Dez', amount: 150, date: '2026-12-10',
+            category: 'moradia', paidByUid: 'u1'
+        }
+    ];
+    const janCasa = summarizeSharedSpace(casaSpace, casaEntries, 'u1', null, '2027-01');
+    assert.equal(janCasa.scopedEntries.length, 2);
+    assert.equal(janCasa.myBalance, -90);
+    assert.equal(round2(janCasa.memberBalances.reduce((s, m) => s + m.netBalance, 0)), 0);
+    assert.equal(janCasa.hasCurrentUserLinkedPersonal, true);
+    assert.equal(janCasa.categoryBreakdown.length, 2);
+    assert.equal(janCasa.categoryBreakdown[0].categoryKey, 'moradia');
+
+    const pending = computeSharedPendingOverview([casaSpace], { sp_casa: casaEntries.slice(0, 2) }, 'u1', new Date(2027, 0, 15));
+    assert.equal(pending.hasPending, true);
+    assert.equal(pending.totalOwedByMe, 90);
+    assert.equal(pending.singlePendingSpaceId, 'sp_casa');
+    assert.equal(extractInviteCode('https://rafael-reis1.github.io/finance/?join=FIN-8K4P9X'), '8K4P9X');
+    assert.ok(buildSharedChargeMessage({ spaceName: 'Casa', debtorName: 'Pedro', amount: 80, receiverPixKey: 'rafael@pix.com' }).includes('rafael@pix.com'));
 
     const health = evaluateFinancialHealth([], [], [], 80, '2026-12');
     assert.ok(health.score >= 0 && health.score <= 100);

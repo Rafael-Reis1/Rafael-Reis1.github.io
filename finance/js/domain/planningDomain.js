@@ -638,98 +638,338 @@ export function summarizeSavingsGoals(goals = [], today = new Date()) {
         .sort((a, b) => Number(a.isCompleted) - Number(b.isCompleted) || b.progressFraction - a.progressFraction);
 }
 
-export function summarizeSharedSpace(space, entries = [], currentUserUid = null) {
-    const memberMap = space?.members || {};
-    const orderedMembers = (space?.memberUids || Object.keys(memberMap))
-        .map(uid => memberMap[uid] || { uid, displayName: 'Membro', role: 'member' });
+export function buildSharedInviteLink(code) {
+    const clean = String(code || '').trim().toUpperCase().replace(/^FIN[-\s]*/, '').replace(/[^A-Z0-9]/g, '');
+    return clean ? `https://rafael-reis1.github.io/finance/?join=FIN-${clean}` : '';
+}
 
-    const stats = {};
-    orderedMembers.forEach(m => {
-        stats[m.uid] = {
-            member: m,
-            paidExpenses: 0,
-            contributed: 0,
-            fairShare: 0,
-            settlementsSent: 0,
-            settlementsReceived: 0,
-            netBalance: 0
-        };
+export function extractInviteCode(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    const fromQuery = text.match(/[?&]join=([A-Za-z0-9-]+)/i);
+    if (fromQuery) {
+        const clean = fromQuery[1].toUpperCase().replace(/^FIN[-\s]*/, '').replace(/[^A-Z0-9]/g, '');
+        if (clean.length >= 4 && clean.length <= 10) return clean;
+    }
+    const fromScheme = text.match(/koban:\/\/join\/([A-Za-z0-9-]+)/i);
+    if (fromScheme) {
+        const clean = fromScheme[1].toUpperCase().replace(/^FIN[-\s]*/, '').replace(/[^A-Z0-9]/g, '');
+        if (clean.length >= 4 && clean.length <= 10) return clean;
+    }
+    const fromPlain = text.match(/\bFIN[-\s]*([A-Za-z0-9]{4,10})\b/i);
+    if (fromPlain) {
+        const clean = fromPlain[1].toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (clean.length >= 4 && clean.length <= 10) return clean;
+    }
+    return null;
+}
+
+export function buildSharedChargeMessage({ spaceName, debtorName, amount, receiverPixKey = null, periodLabel = null }) {
+    const first = String(debtorName || 'oi').trim().split(/\s+/)[0] || 'oi';
+    const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(round2(amount));
+    const suffix = periodLabel ? ` (${periodLabel})` : '';
+    let msg = `Oi ${first}! Nosso acerto no grupo '${spaceName}'${suffix} ficou em ${brl}.`;
+    const cleanPix = String(receiverPixKey || '').trim();
+    if (cleanPix) msg += `\nMinha chave Pix: ${cleanPix}`;
+    return msg;
+}
+
+function splitCentsByWeights(totalCents, weightsObj) {
+    const entries = Object.entries(weightsObj || {})
+        .filter(([uid, w]) => uid && Number.isFinite(Number(w)) && Number(w) > 0)
+        .sort(([a], [b]) => a.localeCompare(b));
+    if (entries.length === 0 || totalCents <= 0) return {};
+    const totalWeight = entries.reduce((s, [, w]) => s + Number(w), 0);
+    if (totalWeight <= 0) return {};
+
+    const buckets = entries.map(([uid, w]) => {
+        const exact = totalCents * (Number(w) / totalWeight);
+        const floored = Math.floor(exact);
+        return { uid, cents: floored, rem: exact - floored };
     });
+    const leftover = totalCents - buckets.reduce((s, b) => s + b.cents, 0);
+    if (leftover > 0) {
+        buckets
+            .slice()
+            .sort((a, b) => (b.rem - a.rem) || a.uid.localeCompare(b.uid))
+            .slice(0, Math.min(leftover, buckets.length))
+            .forEach(b => { b.cents += 1; });
+    }
+    const out = {};
+    buckets.forEach(b => { out[b.uid] = b.cents; });
+    return out;
+}
 
-    let totalExpenses = 0;
-    let totalContributions = 0;
+function computeSharedExpenseSharesCents(e, amtCents, activeMemberUids) {
+    const splitMode = e.splitMode || 'equal';
+    const rawCustom = (e.customShares && typeof e.customShares === 'object') ? e.customShares : null;
+    const positiveCustom = {};
+    if (rawCustom) {
+        Object.entries(rawCustom).forEach(([uid, val]) => {
+            const n = Number(val);
+            if (uid && Number.isFinite(n) && n > 0) positiveCustom[uid] = n;
+        });
+    }
+    const hasCustom = Object.keys(positiveCustom).length > 0;
 
-    entries.forEach(e => {
-        const amt = Math.max(0, Number(e.amount) || 0);
-        if (amt <= 0) return;
-        const kind = e.kind || 'expense';
-
-        if (kind === 'contribution') {
-            totalContributions += amt;
-            if (stats[e.paidByUid]) stats[e.paidByUid].contributed += amt;
-        } else if (kind === 'settlement') {
-            if (stats[e.paidByUid]) stats[e.paidByUid].settlementsSent += amt;
-            if (e.recipientUid && stats[e.recipientUid]) stats[e.recipientUid].settlementsReceived += amt;
-        } else {
-            totalExpenses += amt;
-            if (stats[e.paidByUid]) stats[e.paidByUid].paidExpenses += amt;
-            const participants = (e.participantUids && e.participantUids.length > 0)
-                ? e.participantUids.filter(uid => stats[uid])
-                : orderedMembers.map(m => m.uid);
-            if (participants.length > 0) {
-                const totalCents = Math.round(amt * 100);
-                const baseCents = Math.floor(totalCents / participants.length);
-                let rem = totalCents - baseCents * participants.length;
-                participants.forEach(uid => {
-                    const shareCents = baseCents + (rem > 0 ? 1 : 0);
-                    if (rem > 0) rem--;
-                    stats[uid].fairShare += shareCents / 100;
-                });
+    if (splitMode === 'exact' && hasCustom) {
+        const keys = Object.keys(positiveCustom).sort();
+        const rawCents = {};
+        let sumCents = 0;
+        keys.forEach(uid => {
+            const c = Math.max(0, Math.round(positiveCustom[uid] * 100));
+            rawCents[uid] = c;
+            sumCents += c;
+        });
+        const diff = amtCents - sumCents;
+        if (diff === 0) return rawCents;
+        if (Math.abs(diff) <= keys.length) {
+            const step = diff > 0 ? 1 : -1;
+            let remaining = Math.abs(diff);
+            let idx = 0;
+            while (remaining > 0 && idx < keys.length * 2) {
+                const k = keys[idx % keys.length];
+                if (rawCents[k] + step >= 0) {
+                    rawCents[k] += step;
+                    remaining--;
+                }
+                idx++;
             }
+            return rawCents;
+        }
+        return splitCentsByWeights(amtCents, positiveCustom);
+    }
+
+    if (splitMode === 'percent' && hasCustom) {
+        return splitCentsByWeights(amtCents, positiveCustom);
+    }
+
+    const rawParticipants = (Array.isArray(e.participantUids) && e.participantUids.length > 0)
+        ? e.participantUids.filter(Boolean)
+        : (activeMemberUids.length > 0 ? activeMemberUids : (e.paidByUid ? [e.paidByUid] : []));
+    const uniqueSorted = Array.from(new Set(rawParticipants)).sort();
+    const out = {};
+    if (uniqueSorted.length > 0) {
+        const baseCents = Math.floor(amtCents / uniqueSorted.length);
+        const rem = amtCents % uniqueSorted.length;
+        uniqueSorted.forEach((uid, idx) => {
+            out[uid] = baseCents + (idx < rem ? 1 : 0);
+        });
+    }
+    return out;
+}
+
+export function computeSharedPendingOverview(spaces = [], entriesBySpaceId = {}, currentUserUid = null, today = new Date()) {
+    if (!currentUserUid || !Array.isArray(spaces) || spaces.length === 0) {
+        return { totalOwedByMe: 0, totalOwedToMe: 0, pendingSpaceCount: 0, singlePendingSpaceId: null, hasPending: false };
+    }
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    let owedByMeCents = 0;
+    let owedToMeCents = 0;
+    const pendingIds = [];
+
+    spaces.forEach(space => {
+        if (!space?.id) return;
+        const entries = entriesBySpaceId[space.id] || [];
+        if (entries.length === 0) return;
+        const cycle = space.type === 'shared_card' ? computeBillingCycle(todayIso, space.closingDay) : null;
+        const summary = summarizeSharedSpace(space, entries, currentUserUid, cycle, null);
+        const balCents = Math.round((summary.myBalance || 0) * 100);
+        if (balCents < -1) {
+            owedByMeCents += -balCents;
+            pendingIds.push(space.id);
+        } else if (balCents > 1) {
+            owedToMeCents += balCents;
+            pendingIds.push(space.id);
         }
     });
 
-    const memberBalances = orderedMembers.map(m => {
-        const s = stats[m.uid];
-        const net = round2(
-            (s.paidExpenses + s.contributed + s.settlementsSent) -
-            (s.fairShare + s.settlementsReceived)
-        );
-        return {
-            ...s,
-            paidExpenses: round2(s.paidExpenses),
-            contributed: round2(s.contributed),
-            fairShare: round2(s.fairShare),
-            netBalance: net
-        };
+    return {
+        totalOwedByMe: owedByMeCents / 100,
+        totalOwedToMe: owedToMeCents / 100,
+        pendingSpaceCount: pendingIds.length,
+        singlePendingSpaceId: pendingIds.length === 1 ? pendingIds[0] : null,
+        hasPending: owedByMeCents > 1 || owedToMeCents > 1
+    };
+}
+
+export function summarizeSharedSpace(space, entries = [], currentUserUid = null, selectedCycle = null, selectedMonth = null) {
+    const isSharedCard = space?.type === 'shared_card';
+    const monthPrefix = (!isSharedCard && selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)) ? selectedMonth : null;
+    const scopedEntries = (isSharedCard && selectedCycle)
+        ? entries.filter(e => e && resolveTransactionBillingCycle(e, space.closingDay) === selectedCycle)
+        : monthPrefix
+            ? entries.filter(e => e && String(e.date || '').startsWith(monthPrefix))
+            : [...entries];
+    scopedEntries.sort((a, b) => {
+        const dc = String(b?.date || '').localeCompare(String(a?.date || ''));
+        if (dc !== 0) return dc;
+        return String(b?.createdAt || '').localeCompare(String(a?.createdAt || ''));
     });
 
-    // Algoritmo guloso de acertos mínimos
-    const creditors = memberBalances.filter(b => b.netBalance > 0.01).map(b => ({ member: b.member, rem: b.netBalance })).sort((a, b) => b.rem - a.rem);
-    const debtors = memberBalances.filter(b => b.netBalance < -0.01).map(b => ({ member: b.member, rem: -b.netBalance })).sort((a, b) => b.rem - a.rem);
+    const memberMap = new Map();
+    const rawMembers = space?.members || {};
+    const activeMemberUids = Array.from(new Set(space?.memberUids || Object.keys(rawMembers)));
+    activeMemberUids.forEach(uid => {
+        if (!uid) return;
+        const m = rawMembers[uid] || { uid, displayName: 'Membro', role: 'member' };
+        memberMap.set(uid, { ...m, uid, isGuest: Boolean(m.isGuest || String(uid).startsWith('guest_')) });
+    });
+
+    // Preserva pagadores/participantes/destinatários históricos mesmo se saíram do grupo
+    scopedEntries.forEach(e => {
+        if (!e) return;
+        if (e.paidByUid && !memberMap.has(e.paidByUid)) {
+            memberMap.set(e.paidByUid, { uid: e.paidByUid, displayName: e.paidByName || 'Membro', role: 'member', isGuest: String(e.paidByUid).startsWith('guest_') });
+        }
+        if (e.recipientUid && !memberMap.has(e.recipientUid)) {
+            memberMap.set(e.recipientUid, { uid: e.recipientUid, displayName: e.recipientName || 'Membro', role: 'member', isGuest: String(e.recipientUid).startsWith('guest_') });
+        }
+        if (Array.isArray(e.participantUids)) {
+            e.participantUids.forEach(pUid => {
+                if (pUid && !memberMap.has(pUid)) {
+                    memberMap.set(pUid, { uid: pUid, displayName: 'Membro', role: 'member', isGuest: String(pUid).startsWith('guest_') });
+                }
+            });
+        }
+        if (e.customShares && typeof e.customShares === 'object') {
+            Object.keys(e.customShares).forEach(sUid => {
+                if (sUid && !memberMap.has(sUid)) {
+                    memberMap.set(sUid, { uid: sUid, displayName: 'Membro', role: 'member', isGuest: String(sUid).startsWith('guest_') });
+                }
+            });
+        }
+    });
+
+    const paidCents = new Map();
+    const contributedCents = new Map();
+    const shareCents = new Map();
+    const sentCents = new Map();
+    const receivedCents = new Map();
+    const categoryCents = new Map();
+
+    let totalExpensesCents = 0;
+    let totalContributionsCents = 0;
+
+    scopedEntries.forEach(e => {
+        if (!e) return;
+        const amtCents = Math.max(0, Math.round((Number(e.amount) || 0) * 100));
+        if (amtCents <= 0) return;
+        const kind = e.kind || 'expense';
+
+        if (kind === 'contribution') {
+            totalContributionsCents += amtCents;
+            if (e.paidByUid) {
+                contributedCents.set(e.paidByUid, (contributedCents.get(e.paidByUid) || 0) + amtCents);
+            }
+        } else if (kind === 'settlement') {
+            if (!e.recipientUid || e.recipientUid === e.paidByUid) return;
+            if (e.paidByUid) {
+                sentCents.set(e.paidByUid, (sentCents.get(e.paidByUid) || 0) + amtCents);
+            }
+            receivedCents.set(e.recipientUid, (receivedCents.get(e.recipientUid) || 0) + amtCents);
+        } else {
+            totalExpensesCents += amtCents;
+            if (e.paidByUid) {
+                paidCents.set(e.paidByUid, (paidCents.get(e.paidByUid) || 0) + amtCents);
+            }
+            const catKey = String(e.category || 'outros').trim() || 'outros';
+            categoryCents.set(catKey, (categoryCents.get(catKey) || 0) + amtCents);
+
+            const shares = computeSharedExpenseSharesCents(e, amtCents, activeMemberUids);
+            Object.entries(shares).forEach(([uid, share]) => {
+                shareCents.set(uid, (shareCents.get(uid) || 0) + share);
+            });
+        }
+    });
+
+    // Fórmula de acerto líquido (paridade 1:1 com Android SharedSpaceCalculator):
+    // (despesas pagas - sua cota) + acertos enviados - acertos recebidos.
+    const memberBalances = Array.from(memberMap.values()).map(member => {
+        const uid = member.uid;
+        const paid = paidCents.get(uid) || 0;
+        const contrib = contributedCents.get(uid) || 0;
+        const share = shareCents.get(uid) || 0;
+        const sent = sentCents.get(uid) || 0;
+        const received = receivedCents.get(uid) || 0;
+        const net = (paid - share) + sent - received;
+        return {
+            member,
+            paidExpenses: paid / 100,
+            contributed: contrib / 100,
+            fairShare: share / 100,
+            settlementsSent: sent / 100,
+            settlementsReceived: received / 100,
+            netBalance: net / 100
+        };
+    }).sort((a, b) => {
+        const aMe = a.member.uid === currentUserUid ? 1 : 0;
+        const bMe = b.member.uid === currentUserUid ? 1 : 0;
+        if (bMe !== aMe) return bMe - aMe;
+        const aPaid = a.paidExpenses + a.contributed;
+        const bPaid = b.paidExpenses + b.contributed;
+        if (bPaid !== aPaid) return bPaid - aPaid;
+        return String(a.member.displayName || '').toLowerCase()
+            .localeCompare(String(b.member.displayName || '').toLowerCase());
+    });
+
+    // Algoritmo guloso de acertos mínimos em centavos exatos
+    const creditors = memberBalances
+        .map(b => ({ member: b.member, cents: Math.round(b.netBalance * 100) }))
+        .filter(b => b.cents > 0)
+        .sort((a, b) => b.cents - a.cents);
+    const debtors = memberBalances
+        .map(b => ({ member: b.member, cents: Math.round(-b.netBalance * 100) }))
+        .filter(b => b.cents > 0)
+        .sort((a, b) => b.cents - a.cents);
     const settlements = [];
     let ci = 0;
     let di = 0;
     while (ci < creditors.length && di < debtors.length) {
-        const amt = round2(Math.min(creditors[ci].rem, debtors[di].rem));
-        if (amt > 0.01) {
-            settlements.push({ from: debtors[di].member, to: creditors[ci].member, amount: amt });
+        const transferCents = Math.min(creditors[ci].cents, debtors[di].cents);
+        if (transferCents > 0) {
+            settlements.push({
+                from: debtors[di].member,
+                to: creditors[ci].member,
+                amount: transferCents / 100
+            });
         }
-        creditors[ci].rem = round2(creditors[ci].rem - amt);
-        debtors[di].rem = round2(debtors[di].rem - amt);
-        if (creditors[ci].rem <= 0.01) ci++;
-        if (debtors[di].rem <= 0.01) di++;
+        creditors[ci].cents -= transferCents;
+        debtors[di].cents -= transferCents;
+        if (creditors[ci].cents <= 0) ci++;
+        if (debtors[di].cents <= 0) di++;
     }
 
+    const categoryBreakdown = totalExpensesCents > 0
+        ? Array.from(categoryCents.entries())
+            .filter(([, c]) => c > 0)
+            .sort((a, b) => b[1] - a[1])
+            .map(([categoryKey, cents]) => ({
+                categoryKey,
+                amount: cents / 100,
+                fraction: Math.max(0, Math.min(1, cents / totalExpensesCents))
+            }))
+        : [];
+
+    const hasCurrentUserLinkedPersonal = Boolean(
+        currentUserUid && scopedEntries.some(e => Array.isArray(e?.linkedPersonalByUids) && e.linkedPersonalByUids.includes(currentUserUid))
+    );
+
+    const totalExpenses = totalExpensesCents / 100;
+    const totalContributions = totalContributionsCents / 100;
     const myStats = memberBalances.find(b => b.member.uid === currentUserUid);
     return {
-        totalExpenses: round2(totalExpenses),
-        totalContributions: round2(totalContributions),
+        scopedEntries,
+        totalExpenses,
+        totalContributions,
         poolBalance: round2(totalContributions - totalExpenses),
         memberBalances,
         settlements,
+        categoryBreakdown,
+        hasCurrentUserLinkedPersonal,
         myBalance: myStats?.netBalance || 0,
-        myShareTotal: myStats?.fairShare || 0
+        myShareTotal: myStats?.fairShare || 0,
+        myPaidTotal: round2((myStats?.paidExpenses || 0) + (myStats?.contributed || 0))
     };
 }
 

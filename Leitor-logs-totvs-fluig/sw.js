@@ -1,15 +1,15 @@
-const CACHE_NAME = 'leitor-logs-?v=0101270755';
+const CACHE_NAME = 'leitor-logs-?v=0101270911';
 const urlsToCache = [
     './leitor.html',
-    './style.css?v=0101270755',
-    './app.js?v=0101270755',
-    './logWorker.js?v=0101270755',
-    './manifest.json?v=0101270755',
-    './assets/upload.webp?v=0101270755',
-    './assets/upload_blue.webp?v=0101270755',
-    '../assets/libs_comuns/fonts.css?v=0101270755',
-    '../imgs/arrow_back_white.webp?v=0101270755',
-    '../favicon.svg?v=0101270755'
+    './style.css?v=0101270911',
+    './app.js?v=0101270911',
+    './logWorker.js?v=0101270911',
+    './manifest.json?v=0101270911',
+    './assets/upload.webp?v=0101270911',
+    './assets/upload_blue.webp?v=0101270911',
+    '../assets/libs_comuns/fonts.css?v=0101270911',
+    '../imgs/arrow_back_white.webp?v=0101270911',
+    '../favicon.svg?v=0101270911'
 ];
 
 self.addEventListener('install', (event) => {
