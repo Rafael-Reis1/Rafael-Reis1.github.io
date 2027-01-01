@@ -1755,9 +1755,10 @@ export class UIController {
             : sharedPending.totalOwedToMe > 0.01
                 ? 'positive'
                 : '';
+        const arrowRightSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>';
         const groupsBadgeLabel = sharedPending.hasPending
-            ? `${sharedPending.pendingSpaceCount} pendente${sharedPending.pendingSpaceCount === 1 ? '' : 's'} →`
-            : 'Abrir →';
+            ? `${sharedPending.pendingSpaceCount} pendente${sharedPending.pendingSpaceCount === 1 ? '' : 's'} ${arrowRightSvg}`
+            : `Abrir ${arrowRightSvg}`;
 
         this.hubOverviewStrip.style.display = 'grid';
         this.hubOverviewStrip.innerHTML = `
@@ -1767,7 +1768,7 @@ export class UIController {
                     <div class="hub-kpi-value">${isPrivacy ? '••' : health.score}/100</div>
                     <div class="hub-muted">${escapeHtmlValue(health.band)}</div>
                 </div>
-                <span class="hub-badge ${health.score >= 65 ? 'positive' : health.score >= 45 ? 'warning' : 'negative'}">Análise →</span>
+                <span class="hub-badge ${health.score >= 65 ? 'positive' : health.score >= 45 ? 'warning' : 'negative'}">Análise ${arrowRightSvg}</span>
             </div>
             <div class="hub-strip-card" data-open-hub-tab="wallet">
                 <div>
@@ -1775,7 +1776,7 @@ export class UIController {
                     <div class="hub-kpi-value">${fmt(portfolio.netWorth)}</div>
                     <div class="hub-muted">Faturas: ${fmt(portfolio.totalOpenInvoices)}</div>
                 </div>
-                <span class="hub-badge">Abrir →</span>
+                <span class="hub-badge">Abrir ${arrowRightSvg}</span>
             </div>
             <div class="hub-strip-card" data-open-hub-tab="goals">
                 <div>
@@ -1783,7 +1784,7 @@ export class UIController {
                     <div class="hub-kpi-value">${goalsCount} ${goalsCount === 1 ? 'meta' : 'metas'} · ${invCount} ${invCount === 1 ? 'ativo' : 'ativos'}</div>
                     <div class="hub-muted">Investido: ${fmt(portfolio.totalInvestmentsCurrent)}</div>
                 </div>
-                <span class="hub-badge positive">Ver →</span>
+                <span class="hub-badge positive">Ver ${arrowRightSvg}</span>
             </div>
             <div class="hub-strip-card" data-open-hub-tab="groups">
                 <div>

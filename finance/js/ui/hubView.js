@@ -23,6 +23,11 @@ import {
     summarizeSharedSpace
 } from '../domain/planningDomain.js';
 
+const ICON_ARROW_LEFT = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>';
+const ICON_ARROW_RIGHT_INLINE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; margin:0 2px; opacity:0.75;"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>';
+const ICON_CHEVRON_LEFT = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+const ICON_CHEVRON_RIGHT = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+
 export class HubView {
     constructor(financeManager, onToast = () => {}, options = {}) {
         this.fm = financeManager;
@@ -426,7 +431,7 @@ export class HubView {
             <div class="hub-section">
                 <div class="hub-page-header">
                     <div class="hub-actions-row">
-                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="close-card-invoices">← Voltar</button>
+                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="close-card-invoices">${ICON_ARROW_LEFT} Voltar</button>
                         <div>
                             <h2 class="hub-page-title">Faturas · ${escapeHtml(cardAccount.name)}</h2>
                             <p class="hub-page-subtitle">Fecha dia ${cardAccount.closingDay || '—'} · Vence dia ${cardAccount.dueDay || '—'}</p>
@@ -911,7 +916,7 @@ export class HubView {
                 <div class="hub-section">
                     <div class="hub-card-header">
                         <div class="hub-actions-row">
-                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-back">← Voltar</button>
+                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-back">${ICON_ARROW_LEFT} Voltar</button>
                             <h4 class="hub-card-title">${escapeHtml(activeSpace.name)}</h4>
                             <span class="hub-badge">FIN-${escapeHtml(activeSpace.inviteCode || '')}</span>
                         </div>
@@ -929,7 +934,7 @@ export class HubView {
                     </div>
 
                     ${this.showGroupInvitePanel ? `
-                        <div class="hub-card" style="display:flex; flex-direction:column; gap:10px;">
+                        <div class="hub-card" style="display:flex; flex-direction:column; gap:12px;">
                             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
                                 <div>
                                     <strong>Link direto de convite</strong>
@@ -937,22 +942,38 @@ export class HubView {
                                 </div>
                                 <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="copy-text" data-copy="${escapeHtml(inviteLink)}" data-toast="Link de convite copiado!">Copiar link</button>
                             </div>
-                            <form class="hub-inline-form" style="padding-top:10px; border-top:1px solid var(--border-color);" data-hub-form="add-group-guest" data-space-id="${escapeHtml(activeSpace.id)}">
-                                <input type="text" name="guestName" placeholder="Adicionar pessoa sem conta (ex: João, Mãe)" required>
-                                <input type="text" name="guestPix" placeholder="Chave Pix opcional">
-                                <button type="submit" class="btn btn-primary hub-btn-sm">Adicionar</button>
+                            <form class="hub-subpanel-form" style="margin-top:0;" data-hub-form="add-group-guest" data-space-id="${escapeHtml(activeSpace.id)}">
+                                <div class="hub-subpanel-header">
+                                    <span class="hub-subpanel-title">Adicionar pessoa sem conta no Koban</span>
+                                    <span class="hub-muted">Se a pessoa instalar o Koban depois, poderá vincular este perfil à conta dela.</span>
+                                </div>
+                                <div class="hub-entry-grid-meta">
+                                    <label class="hub-field">
+                                        <span class="hub-field-label">Nome</span>
+                                        <input type="text" name="guestName" placeholder="Ex.: João, Mãe..." required>
+                                    </label>
+                                    <label class="hub-field">
+                                        <span class="hub-field-label">Chave Pix (opcional)</span>
+                                        <input type="text" name="guestPix" placeholder="CPF, e-mail, celular ou aleatória">
+                                    </label>
+                                </div>
+                                <div class="hub-subpanel-actions">
+                                    <div class="hub-subpanel-actions-right">
+                                        <button type="submit" class="btn btn-primary hub-btn-sm">Adicionar participante</button>
+                                    </div>
+                                </div>
                             </form>
                         </div>
                     ` : ''}
 
                     ${isSharedCard && activeCycle ? `
                         <div class="hub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-cycle-step" data-delta="-1" data-cycle="${escapeHtml(activeCycle)}">◀</button>
+                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-cycle-step" data-delta="-1" data-cycle="${escapeHtml(activeCycle)}" aria-label="Fatura anterior">${ICON_CHEVRON_LEFT}</button>
                             <div style="text-align:center;">
                                 <div class="hub-muted" style="font-size:0.78rem;">Fatura selecionada</div>
                                 <strong>${escapeHtml(longMonthLabel(activeCycle))}</strong>
                             </div>
-                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-cycle-step" data-delta="1" data-cycle="${escapeHtml(activeCycle)}">▶</button>
+                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-cycle-step" data-delta="1" data-cycle="${escapeHtml(activeCycle)}" aria-label="Próxima fatura">${ICON_CHEVRON_RIGHT}</button>
                         </div>
                     ` : allEntries.length > 0 ? `
                         <div class="hub-card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -962,9 +983,9 @@ export class HubView {
                             </div>
                             ${activeMonth ? `
                                 <div class="hub-actions-row">
-                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-month-step" data-delta="-1">◀</button>
+                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-month-step" data-delta="-1" aria-label="Mês anterior">${ICON_CHEVRON_LEFT}</button>
                                     <strong>${escapeHtml(longMonthLabel(activeMonth))}</strong>
-                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-month-step" data-delta="1">▶</button>
+                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="group-month-step" data-delta="1" aria-label="Próximo mês">${ICON_CHEVRON_RIGHT}</button>
                                 </div>
                             ` : `<span class="hub-muted" style="font-size:0.82rem;">Mostrando todo o histórico</span>`}
                         </div>
@@ -1051,15 +1072,27 @@ export class HubView {
                             </div>
 
                             ${editingMember ? `
-                                <form class="hub-inline-form" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-color);" data-hub-form="save-group-member" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">
-                                    ${editingMember.isGuest ? `<input type="text" name="displayName" value="${escapeHtml(editingMember.displayName)}" placeholder="Nome" required>` : `<strong style="width:100%; font-size:0.86rem;">Sua chave Pix neste grupo</strong>`}
-                                    <input type="text" name="pixKey" value="${escapeHtml(editingMember.pixKey || '')}" placeholder="Chave Pix (CPF, e-mail, celular ou aleatória)">
-                                    <button type="submit" class="btn btn-primary hub-btn-sm">Salvar</button>
-                                    ${editingMember.isGuest ? `
-                                        <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="claim-group-guest" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">É você? Vincular</button>
-                                        <button type="button" class="btn btn-danger hub-btn-sm" data-hub-action="remove-group-guest" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">Remover</button>
-                                    ` : ''}
-                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-edit-member">Cancelar</button>
+                                <form class="hub-subpanel-form" data-hub-form="save-group-member" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">
+                                    <div class="hub-subpanel-header">
+                                        <span class="hub-subpanel-title">${editingMember.isGuest ? `Editar ${escapeHtml(editingMember.displayName)}` : 'Sua chave Pix neste grupo'}</span>
+                                        <span class="hub-muted">${editingMember.isGuest ? 'Participante sem conta no Koban' : 'Usada no botão Copiar Pix e nas cobranças do WhatsApp'}</span>
+                                    </div>
+                                    <div class="hub-subpanel-fields">
+                                        ${editingMember.isGuest ? `<input type="text" name="displayName" value="${escapeHtml(editingMember.displayName)}" placeholder="Nome do participante" required>` : ''}
+                                        <input type="text" name="pixKey" value="${escapeHtml(editingMember.pixKey || '')}" placeholder="CPF, e-mail, celular ou chave aleatória">
+                                    </div>
+                                    <div class="hub-subpanel-actions">
+                                        ${editingMember.isGuest ? `
+                                            <div class="hub-actions-row">
+                                                <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="claim-group-guest" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">Vincular à minha conta</button>
+                                                <button type="button" class="btn btn-danger hub-btn-sm" data-hub-action="remove-group-guest" data-space-id="${escapeHtml(activeSpace.id)}" data-uid="${escapeHtml(editingMember.uid)}">Remover</button>
+                                            </div>
+                                        ` : ''}
+                                        <div class="hub-subpanel-actions-right">
+                                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-edit-member">Cancelar</button>
+                                            <button type="submit" class="btn btn-primary hub-btn-sm">Salvar</button>
+                                        </div>
+                                    </div>
                                 </form>
                             ` : ''}
                         </div>
@@ -1082,7 +1115,7 @@ export class HubView {
                                         });
                                         return `
                                             <div class="hub-row-item" style="flex-wrap:wrap; gap:8px;">
-                                                <span>${escapeHtml(s.from.displayName)} → ${escapeHtml(s.to.displayName)} · <strong>${this.brl(s.amount)}</strong></span>
+                                                <span>${escapeHtml(s.from.displayName)}${ICON_ARROW_RIGHT_INLINE}${escapeHtml(s.to.displayName)} · <strong>${this.brl(s.amount)}</strong></span>
                                                 <div class="hub-actions-row">
                                                     ${isPayingMe && receiverPix ? `
                                                         <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="copy-text" data-copy="${escapeHtml(receiverPix)}" data-toast="Chave Pix de ${escapeHtml(s.to.displayName)} copiada!">Copiar Pix</button>
@@ -1111,26 +1144,34 @@ export class HubView {
                             `}
 
                             ${pendingSettle ? `
-                                <form class="hub-inline-form" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-color);" data-hub-form="confirm-settle" data-space-id="${escapeHtml(activeSpace.id)}">
-                                    <div style="width:100%; font-size:0.86rem;">
-                                        <strong>Confirmar acerto:</strong> ${escapeHtml(pendingSettle.fromName)} → ${escapeHtml(pendingSettle.toName)} · <strong>${this.brl(pendingSettle.amount)}</strong>
-                                        ${periodLabel ? ` (${escapeHtml(periodLabel)})` : ''}
-                                        ${pendingSettle.fromUid === uid && pendingSettle.toPix ? `<div class="hub-muted" style="margin-top:4px;">Pix de ${escapeHtml(pendingSettle.toName)}: <strong>${escapeHtml(pendingSettle.toPix)}</strong></div>` : ''}
+                                <form class="hub-subpanel-form" data-hub-form="confirm-settle" data-space-id="${escapeHtml(activeSpace.id)}">
+                                    <div class="hub-subpanel-header">
+                                        <span class="hub-subpanel-title">Confirmar acerto · ${this.brl(pendingSettle.amount)}</span>
+                                        <span class="hub-muted">
+                                            ${escapeHtml(pendingSettle.fromName)}${ICON_ARROW_RIGHT_INLINE}${escapeHtml(pendingSettle.toName)}${periodLabel ? ` (${escapeHtml(periodLabel)})` : ''}
+                                        </span>
+                                        ${pendingSettle.fromUid === uid && pendingSettle.toPix ? `<span class="hub-muted">Pix de ${escapeHtml(pendingSettle.toName)}: <strong>${escapeHtml(pendingSettle.toPix)}</strong></span>` : ''}
                                     </div>
                                     ${settleAccounts.length > 0 ? `
-                                        <select name="personalAccountId">
-                                            ${settleAccounts.map(acc => `
-                                                <option value="${escapeHtml(acc.id)}">
-                                                    ${pendingSettle.fromUid === uid
-                                                        ? (acc.type === 'credit_card' ? `Cartão (Pix no crédito): ${escapeHtml(acc.name)}` : `Descontar de: ${escapeHtml(acc.name)}`)
-                                                        : `Creditar em: ${escapeHtml(acc.name)}`}
-                                                </option>
-                                            `).join('')}
-                                            <option value="">Apenas registrar no grupo (sem lançar no extrato)</option>
-                                        </select>
+                                        <div class="hub-subpanel-fields">
+                                            <select name="personalAccountId">
+                                                ${settleAccounts.map(acc => `
+                                                    <option value="${escapeHtml(acc.id)}">
+                                                        ${pendingSettle.fromUid === uid
+                                                            ? (acc.type === 'credit_card' ? `Cartão (Pix no crédito): ${escapeHtml(acc.name)}` : `Descontar de: ${escapeHtml(acc.name)}`)
+                                                            : `Creditar em: ${escapeHtml(acc.name)}`}
+                                                    </option>
+                                                `).join('')}
+                                                <option value="">Apenas registrar no grupo (sem lançar no extrato)</option>
+                                            </select>
+                                        </div>
                                     ` : ''}
-                                    <button type="submit" class="btn btn-primary hub-btn-sm">Confirmar</button>
-                                    <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-settle-confirm">Cancelar</button>
+                                    <div class="hub-subpanel-actions">
+                                        <div class="hub-subpanel-actions-right">
+                                            <button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-settle-confirm">Cancelar</button>
+                                            <button type="submit" class="btn btn-primary hub-btn-sm">Confirmar</button>
+                                        </div>
+                                    </div>
                                 </form>
                             ` : ''}
                         </div>
@@ -1141,67 +1182,102 @@ export class HubView {
                             <h4 class="hub-card-title">${editingEntry ? 'Editar lançamento do grupo' : 'Novo lançamento no grupo'}</h4>
                             ${editingEntry ? `<button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-edit-group-entry">Cancelar edição</button>` : ''}
                         </div>
-                        <form class="hub-inline-form" data-hub-form="new-group-entry" data-space-id="${escapeHtml(activeSpace.id)}">
+                        <form class="hub-entry-form" data-hub-form="new-group-entry" data-space-id="${escapeHtml(activeSpace.id)}">
                             <input type="hidden" name="entryId" value="${escapeHtml(editingEntry?.id || '')}">
-                            <select name="kind" data-hub-role="group-entry-kind">
-                                <option value="expense" ${editingKind === 'expense' ? 'selected' : ''}>Despesa</option>
-                                ${!isSharedCard ? `<option value="contribution" ${editingKind === 'contribution' ? 'selected' : ''}>Entrada / Cota</option>` : ''}
-                                ${orderedMembers.length > 1 ? `<option value="settlement" ${editingKind === 'settlement' ? 'selected' : ''}>Acerto de contas</option>` : ''}
-                            </select>
+
+                            <div class="hub-entry-grid-primary">
+                                <label class="hub-field">
+                                    <span class="hub-field-label">Descrição</span>
+                                    <input type="text" name="description" value="${escapeHtml(editingEntry?.description || '')}" placeholder="${editingKind === 'settlement' ? 'Ex.: Acerto Pix' : 'Ex.: Mercado, Churrasco, Uber...'}" required>
+                                </label>
+                                <label class="hub-field">
+                                    <span class="hub-field-label">Valor (R$)</span>
+                                    <input type="text" name="amount" value="${editingEntry ? String(editingEntry.amount).replace('.', ',') : ''}" placeholder="0,00" required>
+                                </label>
+                                <label class="hub-field">
+                                    <span class="hub-field-label">Data</span>
+                                    <input type="date" name="date" value="${escapeHtml(editingEntry?.date || todayString())}" required>
+                                </label>
+                            </div>
+
+                            <div class="hub-entry-grid-meta">
+                                <label class="hub-field">
+                                    <span class="hub-field-label">Tipo</span>
+                                    <select name="kind" data-hub-role="group-entry-kind">
+                                        <option value="expense" ${editingKind === 'expense' ? 'selected' : ''}>Despesa</option>
+                                        ${!isSharedCard ? `<option value="contribution" ${editingKind === 'contribution' ? 'selected' : ''}>Entrada / Cota</option>` : ''}
+                                        ${orderedMembers.length > 1 ? `<option value="settlement" ${editingKind === 'settlement' ? 'selected' : ''}>Acerto de contas</option>` : ''}
+                                    </select>
+                                </label>
+                                <label class="hub-field" data-hub-role="group-category-field" style="${editingKind === 'expense' ? '' : 'display:none;'}">
+                                    <span class="hub-field-label">Categoria</span>
+                                    <select name="category">
+                                        ${Object.keys(CATEGORIES.expense || {}).map(catKey => `
+                                            <option value="${escapeHtml(catKey)}" ${(editingEntry?.category || 'outros') === catKey ? 'selected' : ''}>${escapeHtml(CATEGORY_NAMES[catKey] || catKey)}</option>
+                                        `).join('')}
+                                    </select>
+                                </label>
+                                ${orderedMembers.length > 1 ? `
+                                    <label class="hub-field">
+                                        <span class="hub-field-label">Quem pagou / transferiu</span>
+                                        <select name="paidByUid">
+                                            ${orderedMembers.map(m => `<option value="${escapeHtml(m.uid)}" ${m.uid === editingPayerUid ? 'selected' : ''}>${escapeHtml(m.displayName)}</option>`).join('')}
+                                        </select>
+                                    </label>
+                                    <label class="hub-field" data-hub-role="group-recipient-field" style="${editingKind === 'settlement' ? '' : 'display:none;'}">
+                                        <span class="hub-field-label">Recebido por</span>
+                                        <select name="recipientUid">
+                                            ${orderedMembers.map(m => `<option value="${escapeHtml(m.uid)}" ${m.uid === (editingEntry?.recipientUid || otherMembers[0]?.uid) ? 'selected' : ''}>${escapeHtml(m.displayName)}</option>`).join('')}
+                                        </select>
+                                    </label>
+                                ` : ''}
+                                ${!editingEntry && activeAccounts.length > 0 ? `
+                                    <label class="hub-field">
+                                        <span class="hub-field-label">Extrato pessoal</span>
+                                        <select name="personalAccountId">
+                                            <option value="">Somente no grupo</option>
+                                            ${activeAccounts.map(acc => `
+                                                <option value="${escapeHtml(acc.id)}">Também lançar em: ${escapeHtml(acc.name)}</option>
+                                            `).join('')}
+                                        </select>
+                                    </label>
+                                ` : ''}
+                            </div>
+
                             ${orderedMembers.length > 1 ? `
-                                <select name="paidByUid" title="Quem pagou / transferiu">
-                                    ${orderedMembers.map(m => `<option value="${escapeHtml(m.uid)}" ${m.uid === editingPayerUid ? 'selected' : ''}>De: ${escapeHtml(m.displayName)}</option>`).join('')}
-                                </select>
-                                <select name="recipientUid" style="${editingKind === 'settlement' ? '' : 'display:none;'}">
-                                    ${orderedMembers.map(m => `<option value="${escapeHtml(m.uid)}" ${m.uid === (editingEntry?.recipientUid || otherMembers[0]?.uid) ? 'selected' : ''}>Para: ${escapeHtml(m.displayName)}</option>`).join('')}
-                                </select>
-                            ` : ''}
-                            <input type="text" name="description" value="${escapeHtml(editingEntry?.description || '')}" placeholder="${editingKind === 'settlement' ? 'Descrição (ex: Acerto Pix)' : 'Descrição (ex: Mercado)'}" required>
-                            <input type="text" name="amount" value="${editingEntry ? String(editingEntry.amount).replace('.', ',') : ''}" placeholder="Valor (R$)" required>
-                            <input type="date" name="date" value="${escapeHtml(editingEntry?.date || todayString())}" required>
-                            <select name="category" style="${editingKind === 'expense' ? '' : 'display:none;'}">
-                                ${Object.keys(CATEGORIES.expense || {}).map(catKey => `
-                                    <option value="${escapeHtml(catKey)}" ${(editingEntry?.category || 'outros') === catKey ? 'selected' : ''}>${escapeHtml(CATEGORY_NAMES[catKey] || catKey)}</option>
-                                `).join('')}
-                            </select>
-                            ${orderedMembers.length > 1 ? `
-                                <div data-hub-role="group-split-box" style="${editingKind === 'expense' ? 'width:100%; display:flex; flex-direction:column; gap:8px; padding-top:6px;' : 'display:none;'}">
-                                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                                        <span class="hub-muted" style="font-size:0.82rem;">Divisão:</span>
-                                        <select name="splitMode" data-hub-role="group-split-mode" style="width:auto;">
-                                            <option value="equal" ${editingSplitMode === 'equal' ? 'selected' : ''}>Igual</option>
+                                <div class="hub-split-panel" data-hub-role="group-split-box" style="${editingKind === 'expense' ? '' : 'display:none;'}">
+                                    <div class="hub-split-header">
+                                        <span class="hub-subpanel-title">Dividir entre participantes</span>
+                                        <select name="splitMode" data-hub-role="group-split-mode">
+                                            <option value="equal" ${editingSplitMode === 'equal' ? 'selected' : ''}>Divisão igual</option>
                                             <option value="exact" ${editingSplitMode === 'exact' ? 'selected' : ''}>Valores exatos (R$)</option>
                                             <option value="percent" ${editingSplitMode === 'percent' ? 'selected' : ''}>Porcentagem (%)</option>
                                         </select>
                                     </div>
-                                    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                                    <div class="hub-participants-row">
                                         ${orderedMembers.map(m => {
                                             const checked = editingParticipants.has(m.uid);
                                             const customVal = editingCustomShares[m.uid] != null
                                                 ? String(editingCustomShares[m.uid]).replace('.', ',')
                                                 : '';
                                             return `
-                                                <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.84rem;">
+                                                <label class="hub-participant-chip">
                                                     <input type="checkbox" name="participantUids" value="${escapeHtml(m.uid)}" ${checked ? 'checked' : ''}>
                                                     <span>${escapeHtml(m.displayName)}</span>
                                                     <input type="text" name="share_${escapeHtml(m.uid)}" value="${escapeHtml(customVal)}" data-hub-role="group-share-input"
                                                         placeholder="${editingSplitMode === 'percent' ? '%' : 'R$'}"
-                                                        style="${editingSplitMode === 'equal' ? 'display:none;' : ''} width:76px; padding:4px 8px;">
+                                                        style="${editingSplitMode === 'equal' ? 'display:none;' : ''}">
                                                 </label>
                                             `;
                                         }).join('')}
                                     </div>
                                 </div>
                             ` : ''}
-                            ${!editingEntry && activeAccounts.length > 0 ? `
-                                <select name="personalAccountId" title="Opcionalmente espelhar no seu extrato pessoal">
-                                    <option value="">Somente no grupo (não lançar no extrato)</option>
-                                    ${activeAccounts.map(acc => `
-                                        <option value="${escapeHtml(acc.id)}">Também lançar em: ${escapeHtml(acc.name)}</option>
-                                    `).join('')}
-                                </select>
-                            ` : ''}
-                            <button type="submit" class="btn btn-primary hub-btn-sm">${editingEntry ? 'Salvar alterações' : 'Lançar'}</button>
+
+                            <div class="hub-entry-footer">
+                                ${editingEntry ? `<button type="button" class="btn btn-secondary" data-hub-action="cancel-edit-group-entry">Cancelar</button>` : ''}
+                                <button type="submit" class="btn btn-primary">${editingEntry ? 'Salvar alterações' : 'Lançar'}</button>
+                            </div>
                         </form>
                     </div>
 
@@ -1354,16 +1430,16 @@ export class HubView {
         const kindSelect = e.target.closest('[data-hub-role="group-entry-kind"]');
         if (kindSelect) {
             const form = kindSelect.closest('form');
-            const recSelect = form?.querySelector('[name="recipientUid"]');
-            const catSelect = form?.querySelector('[name="category"]');
+            const recField = form?.querySelector('[data-hub-role="group-recipient-field"]') || form?.querySelector('[name="recipientUid"]');
+            const catField = form?.querySelector('[data-hub-role="group-category-field"]') || form?.querySelector('[name="category"]');
             const splitBox = form?.querySelector('[data-hub-role="group-split-box"]');
             const descInput = form?.querySelector('[name="description"]');
             const isSettle = kindSelect.value === 'settlement';
             const isExp = kindSelect.value === 'expense';
-            if (recSelect) recSelect.style.display = isSettle ? '' : 'none';
-            if (catSelect) catSelect.style.display = isExp ? '' : 'none';
-            if (splitBox) splitBox.style.display = isExp ? 'flex' : 'none';
-            if (descInput) descInput.placeholder = isSettle ? 'Descrição (ex: Acerto Pix)' : 'Descrição (ex: Mercado)';
+            if (recField) recField.style.display = isSettle ? '' : 'none';
+            if (catField) catField.style.display = isExp ? '' : 'none';
+            if (splitBox) splitBox.style.display = isExp ? '' : 'none';
+            if (descInput) descInput.placeholder = isSettle ? 'Ex.: Acerto Pix' : 'Ex.: Mercado, Churrasco, Uber...';
             return;
         }
 
