@@ -1,5 +1,5 @@
 import { CATEGORY_NAMES, CATEGORIES } from '../utils/constants.js';
-import { escapeHtml, todayString } from '../utils/helpers.js';
+import { escapeHtml, formatBrlInput, formatBrlNumber, todayString } from '../utils/helpers.js';
 import { renderCategoryBadge } from '../utils/categoryIcons.js';
 import {
     ACCOUNT_TYPE_LABELS,
@@ -98,6 +98,7 @@ export class HubView {
             this.content.addEventListener('click', (e) => this._handleClick(e));
             this.content.addEventListener('submit', (e) => this._handleSubmit(e));
             this.content.addEventListener('change', (e) => this._handleChange(e));
+            this.content.addEventListener('input', (e) => this._handleInput(e));
         }
     }
 
@@ -379,7 +380,7 @@ export class HubView {
                     <select name="categoryKey" required>
                         ${expenseKeys.map(k => `<option value="${k}">${escapeHtml(CATEGORY_NAMES[k] || k)}</option>`).join('')}
                     </select>
-                    <input type="text" name="limitAmount" placeholder="Teto mensal (ex: 800,00)" required>
+                    <input type="text" name="limitAmount" inputmode="numeric" data-currency-input="brl" placeholder="Teto mensal (ex: 800,00)" required>
                     <button type="submit" class="btn btn-primary hub-btn-sm">Salvar limite</button>
                 </form>
             </div>
@@ -619,7 +620,7 @@ export class HubView {
                             <option value="savings" ${formType === 'savings' ? 'selected' : ''}>Poupança</option>
                             <option value="cash" ${formType === 'cash' ? 'selected' : ''}>Carteira</option>
                         </select>
-                        <input type="text" name="initialBalance" value="${amountFieldVal !== '' ? String(amountFieldVal).replace('.', ',') : ''}" placeholder="${isFormCard ? 'Limite total (R$)' : 'Saldo inicial (R$)'}">
+                        <input type="text" name="initialBalance" inputmode="${isFormCard ? 'numeric' : 'decimal'}" data-currency-input="${isFormCard ? 'brl' : 'brl-signed'}" value="${amountFieldVal !== '' ? escapeHtml(formatBrlNumber(amountFieldVal)) : ''}" placeholder="${isFormCard ? 'Limite total (R$)' : 'Saldo inicial (R$)'}">
                         <input type="number" name="closingDay" min="1" max="28" value="${editingAcc?.closingDay || ''}" placeholder="Dia fechamento (cartão)" style="display:${isFormCard ? '' : 'none'};">
                         <input type="number" name="dueDay" min="1" max="31" value="${editingAcc?.dueDay || ''}" placeholder="Dia vencimento (cartão)" style="display:${isFormCard ? '' : 'none'};">
                         <label class="hub-inline-check" style="display:${isFormCard ? 'none' : 'inline-flex'};">
@@ -744,8 +745,8 @@ export class HubView {
                         <form class="hub-inline-form" data-hub-form="save-goal">
                             <input type="hidden" name="id" value="${escapeHtml(editingGoal?.id || '')}">
                             <input type="text" name="name" value="${escapeHtml(editingGoal?.name || '')}" placeholder="Objetivo (ex: Reserva, Viagem)" required>
-                            <input type="text" name="targetAmount" value="${editingGoal ? String(editingGoal.targetAmount ?? '').replace('.', ',') : ''}" placeholder="Valor-alvo (R$)" required>
-                            <input type="text" name="currentAmount" value="${editingGoal ? String(editingGoal.currentAmount ?? '').replace('.', ',') : ''}" placeholder="Já guardado (R$)">
+                            <input type="text" name="targetAmount" inputmode="numeric" data-currency-input="brl" value="${editingGoal ? escapeHtml(formatBrlNumber(editingGoal.targetAmount)) : ''}" placeholder="Valor-alvo (R$)" required>
+                            <input type="text" name="currentAmount" inputmode="numeric" data-currency-input="brl" value="${editingGoal ? escapeHtml(formatBrlNumber(editingGoal.currentAmount)) : ''}" placeholder="Já guardado (R$)">
                             <input type="date" name="targetDate" value="${escapeHtml(editingGoal?.targetDate || '')}" title="Prazo opcional">
                             <div class="hub-actions-row">
                                 <button type="submit" class="btn btn-primary hub-btn-sm">${editingGoal ? 'Atualizar meta' : 'Criar meta'}</button>
@@ -786,7 +787,7 @@ export class HubView {
                                         </div>
                                         ${isAdjusting ? `
                                             <form class="hub-inline-form" data-hub-form="adjust-goal" data-goal-id="${escapeHtml(g.id)}" data-mode="${this.adjustingGoalMode}">
-                                                <input type="text" name="amount" placeholder="Valor (R$)" required>
+                                                <input type="text" name="amount" inputmode="numeric" data-currency-input="brl" placeholder="Valor (R$)" required>
                                                 <select name="linkedAccountId">
                                                     <option value="">Não alterar saldo de conta</option>
                                                     ${bankAccounts.map(a => `<option value="${escapeHtml(a.id)}">${this.adjustingGoalMode === 'deposit' ? 'Debitar de' : 'Creditar em'}: ${escapeHtml(a.name)}</option>`).join('')}
@@ -819,8 +820,8 @@ export class HubView {
                                 ${Object.entries(INVESTMENT_CATEGORY_LABELS).map(([k, v]) => `<option value="${k}" ${(editingInv?.category || 'cdb') === k ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}
                             </select>
                             <input type="text" name="institution" value="${escapeHtml(editingInv?.institution || '')}" placeholder="Corretora / Banco (opcional)">
-                            <input type="text" name="investedAmount" value="${editingInv ? String(editingInv.investedAmount ?? '').replace('.', ',') : ''}" placeholder="Aportado (R$)" required>
-                            <input type="text" name="currentAmount" value="${editingInv ? String(editingInv.currentAmount ?? '').replace('.', ',') : ''}" placeholder="Valor atual (R$)" required>
+                            <input type="text" name="investedAmount" inputmode="numeric" data-currency-input="brl" value="${editingInv ? escapeHtml(formatBrlNumber(editingInv.investedAmount)) : ''}" placeholder="Aportado (R$)" required>
+                            <input type="text" name="currentAmount" inputmode="numeric" data-currency-input="brl" value="${editingInv ? escapeHtml(formatBrlNumber(editingInv.currentAmount)) : ''}" placeholder="Valor atual (R$)" required>
                             <div class="hub-actions-row">
                                 <button type="submit" class="btn btn-primary hub-btn-sm">${editingInv ? 'Atualizar' : 'Salvar'}</button>
                                 ${editingInv ? `<button type="button" class="btn btn-secondary hub-btn-sm" data-hub-action="cancel-inv-form">Cancelar</button>` : ''}
@@ -1192,7 +1193,7 @@ export class HubView {
                                 </label>
                                 <label class="hub-field">
                                     <span class="hub-field-label">Valor (R$)</span>
-                                    <input type="text" name="amount" value="${editingEntry ? String(editingEntry.amount).replace('.', ',') : ''}" placeholder="0,00" required>
+                                    <input type="text" name="amount" inputmode="numeric" data-currency-input="brl" value="${editingEntry ? escapeHtml(formatBrlNumber(editingEntry.amount)) : ''}" placeholder="0,00" required>
                                 </label>
                                 <label class="hub-field">
                                     <span class="hub-field-label">Data</span>
@@ -1258,14 +1259,16 @@ export class HubView {
                                         ${orderedMembers.map(m => {
                                             const checked = editingParticipants.has(m.uid);
                                             const customVal = editingCustomShares[m.uid] != null
-                                                ? String(editingCustomShares[m.uid]).replace('.', ',')
+                                                ? (editingSplitMode === 'exact'
+                                                    ? formatBrlNumber(editingCustomShares[m.uid])
+                                                    : String(editingCustomShares[m.uid]).replace('.', ','))
                                                 : '';
                                             return `
                                                 <label class="hub-participant-chip">
                                                     <input type="checkbox" name="participantUids" value="${escapeHtml(m.uid)}" ${checked ? 'checked' : ''}>
                                                     <span>${escapeHtml(m.displayName)}</span>
-                                                    <input type="text" name="share_${escapeHtml(m.uid)}" value="${escapeHtml(customVal)}" data-hub-role="group-share-input"
-                                                        placeholder="${editingSplitMode === 'percent' ? '%' : 'R$'}"
+                                                    <input type="text" name="share_${escapeHtml(m.uid)}" value="${escapeHtml(customVal)}" inputmode="${editingSplitMode === 'exact' ? 'numeric' : 'decimal'}" data-currency-input="brl-exact" data-hub-role="group-share-input"
+                                                        placeholder="${editingSplitMode === 'percent' ? '%' : '0,00'}"
                                                         style="${editingSplitMode === 'equal' ? 'display:none;' : ''}">
                                                 </label>
                                             `;
@@ -1352,10 +1355,10 @@ export class HubView {
                             <option value="shared_card">Cartão compartilhado</option>
                             <option value="pool_event">Vaquinha / Evento</option>
                         </select>
-                        <input type="text" name="goalAmount" placeholder="Meta opcional (R$)">
+                        <input type="text" name="goalAmount" inputmode="numeric" data-currency-input="brl" placeholder="Meta opcional (R$)">
                         <input type="number" name="closingDay" min="1" max="28" placeholder="Dia fechamento" style="display:none; width:130px;">
                         <input type="number" name="dueDay" min="1" max="28" placeholder="Dia vencimento" style="display:none; width:130px;">
-                        <input type="text" name="creditLimit" placeholder="Limite opcional (R$)" style="display:none;">
+                        <input type="text" name="creditLimit" inputmode="numeric" data-currency-input="brl" placeholder="Limite opcional (R$)" style="display:none;">
                         <button type="submit" class="btn btn-primary hub-btn-sm">Criar grupo</button>
                     </form>
                 ` : ''}
@@ -1406,6 +1409,20 @@ export class HubView {
         `;
     }
 
+    _handleInput(e) {
+        const input = e.target.closest('[data-currency-input]');
+        if (!input) return;
+        const mode = input.dataset.currencyInput;
+        if (mode === 'brl-exact') {
+            const splitSelect = input.closest('form')?.querySelector('[name="splitMode"]');
+            if (!splitSelect || splitSelect.value !== 'exact') return;
+        }
+        const formatted = formatBrlInput(input.value, { allowNegative: mode === 'brl-signed' });
+        if (input.value !== formatted) {
+            input.value = formatted;
+        }
+    }
+
     _handleChange(e) {
         const typeSelect = e.target.closest('[data-hub-role="account-type-select"]');
         if (typeSelect) {
@@ -1419,7 +1436,14 @@ export class HubView {
             const incCheck = form.querySelector('[name="includeInTotalBalance"]');
             if (closing) closing.style.display = isCard ? '' : 'none';
             if (due) due.style.display = isCard ? '' : 'none';
-            if (bal) bal.placeholder = isCard ? 'Limite total (R$)' : 'Saldo inicial (R$)';
+            if (bal) {
+                bal.placeholder = isCard ? 'Limite total (R$)' : 'Saldo inicial (R$)';
+                bal.dataset.currencyInput = isCard ? 'brl' : 'brl-signed';
+                bal.setAttribute('inputmode', isCard ? 'numeric' : 'decimal');
+                if (isCard && bal.value.startsWith('-')) {
+                    bal.value = formatBrlInput(bal.value, { allowNegative: false });
+                }
+            }
             if (incWrap) incWrap.style.display = isCard ? 'none' : 'inline-flex';
             if (incCheck && !form.querySelector('[name="id"]')?.value) {
                 incCheck.checked = typeSelect.value !== 'benefit';
@@ -1449,7 +1473,9 @@ export class HubView {
             const mode = splitModeSelect.value;
             form?.querySelectorAll('[data-hub-role="group-share-input"]').forEach(inp => {
                 inp.style.display = mode === 'equal' ? 'none' : '';
-                inp.placeholder = mode === 'percent' ? '%' : 'R$';
+                inp.placeholder = mode === 'percent' ? '%' : '0,00';
+                inp.setAttribute('inputmode', mode === 'exact' ? 'numeric' : 'decimal');
+                inp.value = '';
             });
             return;
         }

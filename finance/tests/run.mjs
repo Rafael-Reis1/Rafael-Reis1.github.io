@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { FinanceManager } from '../js/store/financeManager.js';
 import { HubView } from '../js/ui/hubView.js';
 import { StatsView } from '../js/ui/statsView.js';
-import { toDateString } from '../js/utils/helpers.js';
+import { formatBrlInput, formatBrlNumber, toDateString } from '../js/utils/helpers.js';
 import {
     buildPersonalCsv,
     buildSharedChargeMessage,
@@ -51,6 +51,14 @@ await test('_parseAmount entende formato brasileiro e decimal simples', () => {
     assert.equal(fm._parseAmount('R$ 10,50'), 10.5);
     assert.equal(fm._parseAmount(42), 42);
     assert.ok(Number.isNaN(fm._parseAmount('abc')));
+
+    assert.equal(formatBrlInput('123456'), '1.234,56');
+    assert.equal(formatBrlInput('5'), '0,05');
+    assert.equal(formatBrlInput(''), '');
+    assert.equal(formatBrlInput('-15000', { allowNegative: true }), '-150,00');
+    assert.equal(formatBrlInput('-15000', { allowNegative: false }), '150,00');
+    assert.equal(formatBrlNumber(1234.5), '1.234,50');
+    assert.equal(formatBrlNumber(null), '');
 });
 
 await test('_sanitizeImportedTransaction valida e normaliza', () => {

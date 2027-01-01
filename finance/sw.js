@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finance-app-v20270101h';
+const CACHE_NAME = 'finance-app-v20270101i';
 const urlsToCache = [
     '/finance/finance.html',
     '/finance/style.css?v=0101270922i',

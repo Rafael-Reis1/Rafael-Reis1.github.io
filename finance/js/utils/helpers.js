@@ -64,3 +64,33 @@ export const getYearMonth = (value) => {
     if (!date) return null;
     return { year: date.getFullYear(), month: date.getMonth() };
 };
+
+/**
+ * Formata digitação em tempo real no padrão monetário brasileiro (ex.: "123456" -> "1.234,56").
+ * Quando o campo é esvaziado, retorna string vazia para manter o placeholder visível.
+ */
+export const formatBrlInput = (raw, { allowNegative = false } = {}) => {
+    const text = String(raw ?? '');
+    const isNeg = allowNegative && text.trim().startsWith('-');
+    const digits = text.replace(/\D/g, '').slice(0, 12);
+    if (!digits) return isNeg ? '-' : '';
+    const num = parseInt(digits, 10) / 100;
+    const formatted = num.toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+    return isNeg && num > 0 ? `-${formatted}` : formatted;
+};
+
+/**
+ * Formata um número salvo para pré-preencher inputs monetários na edição (ex.: 1234.5 -> "1.234,50").
+ */
+export const formatBrlNumber = (value) => {
+    if (value === null || value === undefined || value === '') return '';
+    const num = Number(value);
+    if (!Number.isFinite(num)) return '';
+    return num.toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+};
